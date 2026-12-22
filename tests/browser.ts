@@ -37,6 +37,8 @@ const TYPES: Record<string, string> = {
 };
 /** On the screen this soon with a host that never answers: the worker's own wait, and time to draw. */
 const PATIENCE = 6000;
+/** The strip at the bottom of an iPhone that belongs to the phone. */
+const HOME_BAR = 34;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -151,8 +153,11 @@ async function startBrowser() {
         go: (url: string) => call('Page.navigate', { url }, sessionId),
         /** In front of the others on the same device. They are hidden then, and the page is told so. */
         show: () => call('Page.bringToFront', {}, sessionId),
-        /** The width of a small phone. */
-        narrow: () => call('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }, sessionId),
+        /** The width of a small phone, with a bar at the bottom like an iPhone's. */
+        async phone(): Promise<void> {
+          await call('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }, sessionId);
+          await call('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: HOME_BAR } }, sessionId);
+        },
         /** Drop what the browser itself has kept, so that only the worker's copy is left. */
         forget: () => call('Network.clearBrowserCache', {}, sessionId),
         async read(expression: string): Promise<Answer> {
@@ -289,7 +294,14 @@ async function newVersion(browser: Browser, say: Say, builds: string, later: str
       for (const tab of [first, second, after]) await open(tab, host, slug);
       await after.go('about:blank');
       await after.forget();
-      await first.narrow();
+      await first.phone();
+      // The notice comes up under a finger that was about to tap something else.
+      await first.read(`new MutationObserver((_, watch) => {
+        const button = document.querySelector('.update-notice button');
+        if (!button) return;
+        watch.disconnect();
+        button.click();
+      }).observe(document.body, { childList: true })`);
       return { slug, first, second, after };
     }));
 
@@ -302,11 +314,12 @@ async function newVersion(browser: Browser, say: Say, builds: string, later: str
         const node = document.querySelector('.update-notice');
         if (!node) return null;
         const { left, top, right, bottom } = node.getBoundingClientRect();
-        return getComputedStyle(node).position === 'fixed' && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+        return getComputedStyle(node).position === 'fixed' && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight - ${HOME_BAR};
       })()`);
       say(words === 'A new version is ready. Later Reload' && place === true, slug, `open during a deploy: "${words}"${place === false ? ', not in its place on a narrow screen' : ''}`);
 
       await until('', 5000, () => told(second)).catch(() => '');
+      await sleep(1000);
       await press(second, 'Reload');
       const reloaded = await until('', 10_000, () => isNew(second, slug)).catch(() => false);
       await sleep(1000);

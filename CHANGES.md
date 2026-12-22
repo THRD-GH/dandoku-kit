@@ -3,6 +3,18 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v3
+
+The notice of a new version, after Solduku tried it on phone sizes:
+
+- It keeps clear of the bar at the bottom of an iPhone, which its buttons were
+  partly under.
+- It takes no taps for the first 0.6 seconds, because it can come up under a
+  finger on its way to something else.
+
+What a game has to do: nothing more than take it. Solduku can drop `right` and
+`bottom` from its own rule for `.update-notice`.
+
 ## v2
 
 The first files for the browser: helpers for building pages, the screen lock, the

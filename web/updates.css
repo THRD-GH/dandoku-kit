@@ -1,11 +1,14 @@
 /*
  * The notice that a new version is ready (updates.ts). Import this before the
  * game's own stylesheet, which can then change anything here.
+ *
+ * The games draw right up to the edges of the screen, so it keeps clear of the
+ * bar at the bottom of a phone.
  */
 .update-notice {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 80;
   display: flex;
   flex-wrap: wrap;

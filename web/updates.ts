@@ -24,6 +24,9 @@ export interface NoticeOptions {
   reload?: string;
 }
 
+/** How long the notice takes no taps. It comes up by itself, maybe under a finger on its way to a key. */
+const TAP_GUARD = 600;
+
 /** The player said Later. The new version opens next time in any case, so once is enough. */
 let turnedDown = false;
 /** The player has asked for the new version, and the page is about to go. */
@@ -71,12 +74,15 @@ async function offerReload({ later = '', reload = '' }: NoticeOptions): Promise<
   notice.setAttribute('role', 'status');
   const words = document.createElement('span');
   words.textContent = 'A new version is ready.';
+  const since = performance.now();
   const button = (label: string, className: string, act: () => void): HTMLButtonElement => {
     const node = document.createElement('button');
     node.type = 'button';
     node.className = className;
     node.textContent = label;
-    node.addEventListener('click', act);
+    node.addEventListener('click', () => {
+      if (performance.now() - since > TAP_GUARD) act();
+    });
     return node;
   };
   notice.append(

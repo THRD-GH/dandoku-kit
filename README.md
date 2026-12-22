@@ -25,13 +25,13 @@ Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 In the game's own folder:
 
 ```
-node tools/kit/kit.ts take v2
+node tools/kit/kit.ts take v3
 ```
 
 This replaces the game's kit files, updates `kit.lock.json` and says which files
 changed. Look in [CHANGES.md](CHANGES.md) for anything else to do, then build,
 test and commit as usual. To start using another file, name it as well:
-`take v2 web/dom.ts`.
+`take v3 web/dom.ts`.
 
 Every build starts with `node tools/kit/kit.ts check`. It needs no connection,
 and it stops the build if a kit file in the game is not as it was released.
@@ -41,7 +41,7 @@ and it stops the build if a kit file in the game is not as it was released.
 A game without the kit runs the same command from a checkout of this repo:
 
 ```
-node ../dandoku-kit/build/kit.ts take v2 build/service-worker.ts build/stamp.ts
+node ../dandoku-kit/build/kit.ts take v3 build/service-worker.ts build/stamp.ts
 ```
 
 Then it needs three small edits.
