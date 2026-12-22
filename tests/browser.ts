@@ -197,14 +197,20 @@ export async function tryInBrowser(builds: string, earlier?: string): Promise<st
           tab.read(`(async () => {
             const it = await navigator.serviceWorker.getRegistration();
             if (it?.active?.state !== 'activated' || it.installing || it.waiting) return false;
-            return (await caches.keys()).some((name) => name.endsWith('-shell-${versionIn(folder, slug)}'));
+            // The cache is there before its files are, so look for the page in it.
+            const name = (await caches.keys()).find((name) => name.endsWith('-shell-${versionIn(folder, slug)}'));
+            return Boolean(name && await caches.match('/${slug}/', { cacheName: name, ignoreVary: true }));
           })()`));
       }
     };
     if (earlier) await openAll(earlier);
     await openAll(builds);
 
+    // Then the device loses them all, and each game has to notice when it is next opened.
     const any = [...tabs.values()][0];
+    await any.read('caches.keys().then((names) => Promise.all(names.map((name) => caches.delete(name))))');
+    await openAll(builds);
+
     for (const slug of games) {
       const shells = await any.read(`(async () => {
         const found = [];

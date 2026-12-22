@@ -157,6 +157,23 @@ test('an update with a file missing changes nothing', async () => {
   assert.equal((await worker.file('assets/index-1.js'))?.body, 'killer script');
 });
 
+test('a copy that something has deleted is stored again the next time the game is opened', async () => {
+  const address = new Address();
+  address.builds.set('killer', build('killer', { prefix: 'ks' }).dist);
+  const worker = await address.visit('killer');
+  const [name] = address.names();
+
+  address.stores.clear();
+  address.host = 'off';
+  await assert.rejects(worker.open(), 'there is nothing to open it from');
+  address.host = 'up';
+  assert.equal((await worker.open())?.body, 'killer page');
+  assert.deepEqual(address.names(), [name]);
+  address.host = 'off';
+  assert.equal((await worker.open())?.body, 'killer page');
+  assert.equal((await worker.file('assets/index-1.js'))?.body, 'killer script');
+});
+
 test('the version changes when the build does, and only then', () => {
   const plain = build('killer', { prefix: 'ks' }).version;
   assert.equal(build('killer', { prefix: 'ks' }).version, plain);

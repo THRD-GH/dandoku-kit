@@ -73,10 +73,11 @@ Change it here, never in a game's copy.
 2. Run `npm test`, then `npm run test:games`. The second builds every game with
    the changed kit and opens them all in a real browser. It needs Edge or Chrome
    and takes about a minute.
-3. Add a heading for the next version at the top of `CHANGES.md`, with what
-   changed and what a game has to do for it.
-4. Push to `main`. Once the same tests have passed on GitHub, the version gets
-   its tag and games can take it.
+3. Say in `CHANGES.md` what changed and what a game has to do for it, under a
+   heading called "Next".
+4. Push to `main`. To make a version of it, rename that heading to the next
+   number, such as "v2". Once the same tests have passed on GitHub, the version
+   gets its tag and games can take it.
 
 A new version has to work in the games as they are. To change how a game calls
 something, add the new way beside the old one, move the games over, and remove

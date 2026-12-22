@@ -1,7 +1,16 @@
 # Changes
 
-Newest first. A heading here is a version: once the tests have passed on `main`,
-GitHub gives it a tag and games can take it.
+Newest first. A numbered heading is a version: once the tests have passed on
+`main`, GitHub gives it a tag and games can take it.
+
+## Next
+
+- If a game's copy on the device has been deleted, the game stores it again the
+  next time it is opened with a connection. Before, it stayed missing until the
+  game's next version.
+
+What a game has to do: add a `.gitattributes` with `* text=auto eol=lf`, so that
+a build made on Windows is the same as the one GitHub makes.
 
 ## v1
 

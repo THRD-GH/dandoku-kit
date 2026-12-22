@@ -79,19 +79,20 @@ const HOME = new URL('./', self.location).pathname;
  */
 const held = (request, cacheName) => caches.match(request, { cacheName, ignoreVary: true });
 
+/*
+ * Put this version on the device: every file, or none if one is missing.
+ *
+ * "no-cache" checks each file with the host. The browser may still have the page
+ * from before the deploy, and that page asks for files this version does not
+ * have: stored here, it would open blank as soon as the player is offline.
+ */
+async function store() {
+  const cache = await caches.open(SHELL_CACHE);
+  await cache.addAll(SHELL.map((file) => new Request(file, { cache: 'no-cache' })));
+}
+
 self.addEventListener('install', (event) => {
-  /*
-   * "no-cache" checks each file with the host. The browser may still have the
-   * page from before the deploy, and that page asks for files this version does
-   * not have: stored here, it would open blank as soon as the player is offline.
-   */
-  const files = SHELL.map((file) => new Request(file, { cache: 'no-cache' }));
-  event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(files))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(store().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -118,7 +119,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     // Any other page in this folder is for the site to answer, with its own "not found".
-    if (file === '' || file === 'index.html') event.respondWith(openGame(request));
+    if (file === '' || file === 'index.html') event.respondWith(openGame(event));
   } else if (ON_DEMAND && ON_DEMAND.test(file)) {
     event.respondWith(keepOnFirstUse(event));
   } else {
@@ -133,11 +134,16 @@ self.addEventListener('fetch', (event) => {
  * with nothing on the screen. The game is on the device already, so after a
  * short wait it opens from there.
  */
-async function openGame(request) {
+async function openGame(event) {
   const stored = await held('./', SHELL_CACHE);
-  if (!stored) return fetch(request);
+  if (!stored) {
+    // Something has deleted the copy, and no install will come to replace it
+    // until the next version. If this fails, the next opening tries again.
+    event.waitUntil(store().catch(() => {}));
+    return fetch(event.request);
+  }
   const late = new Promise((resolve) => setTimeout(resolve, WAIT, stored));
-  return Promise.race([fromHost(request), late]).catch(() => stored);
+  return Promise.race([fromHost(event.request), late]).catch(() => stored);
 }
 
 /* An error page is no answer. A redirect is one, and the browser follows it. */
