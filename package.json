@@ -1,0 +1,10 @@
+{
+  "name": "dandoku-kit",
+  "description": "Code the DanDoku puzzle games share",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.ts\"",
+    "test:games": "node tests/games.ts"
+  }
+}

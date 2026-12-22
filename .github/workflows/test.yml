@@ -1,0 +1,55 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # dandoku.com builds the games with 22, their own workflows with 24.
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+
+  # The games as they are on GitHub now, built with this kit and opened together
+  # in Chrome. All of it is public, so no token is needed.
+  games:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm run test:games
+
+  # The newest heading in CHANGES.md is the version. It gets its tag here, after
+  # everything above has passed, so no game can take one that has not been tried.
+  tag:
+    needs: [test, games]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          set -euo pipefail
+          version=$(grep -m1 -oE '^## v[0-9]+$' CHANGES.md | cut -c4-)
+          if git ls-remote --exit-code --tags origin "refs/tags/$version" > /dev/null; then
+            echo "$version is already out."
+          else
+            git tag "$version"
+            git push origin "refs/tags/$version"
+          fi

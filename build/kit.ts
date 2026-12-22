@@ -1,0 +1,132 @@
+/**
+ * A game's copy of the kit: take a version of it, or check the copy that is here.
+ *
+ *   node tools/kit/kit.ts check                  every build starts with this
+ *   node tools/kit/kit.ts take v2                move to another version
+ *   node tools/kit/kit.ts take v2 web/dom.ts     the same, and start using another file
+ *
+ * Run it in the game's own folder. kit.lock.json names the version and lists
+ * every kit file the game holds, each with a hash. The check compares them and
+ * needs no network, so a kit file edited inside a game stops that game's build.
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, sep } from 'node:path';
+
+const REPO = 'https://github.com/THRD-GH/dandoku-kit';
+const LOCK = 'kit.lock.json';
+
+/** Where each folder of the kit goes in a game. */
+const HOME: Record<string, string> = { build: 'tools/kit', web: 'src/kit' };
+
+interface Lock {
+  kit: string;
+  version: string;
+  commit: string;
+  files: Record<string, string>;
+}
+
+/** Line endings are not a change: a checkout on Windows turns LF into CRLF. */
+const text = (path: string): string => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
+const hash = (body: string): string => createHash('sha256').update(body).digest('hex');
+const readLock = (game: string): Lock => JSON.parse(readFileSync(join(game, LOCK), 'utf8')) as Lock;
+
+/** `build/stamp.ts` in the kit is `tools/kit/stamp.ts` in a game. */
+function placeOf(name: string): string {
+  const [part, ...rest] = name.split('/');
+  return [HOME[part], ...rest].join('/');
+}
+
+/** What is wrong with the copy in this game: an empty list if nothing is. */
+export function check(game: string): string[] {
+  if (!existsSync(join(game, LOCK))) return [`${LOCK} is missing`];
+  const { files } = readLock(game);
+  const wrong: string[] = [];
+  for (const [name, want] of Object.entries(files)) {
+    const place = placeOf(name);
+    if (!existsSync(join(game, place))) wrong.push(`${place} is missing`);
+    else if (hash(text(join(game, place))) !== want) wrong.push(`${place} has been changed`);
+  }
+  // Any other file in there would look like the kit's and never be checked.
+  const known = new Set(Object.keys(files).map(placeOf));
+  for (const home of Object.values(HOME)) {
+    if (!existsSync(join(game, home))) continue;
+    for (const entry of readdirSync(join(game, home), { recursive: true }) as string[]) {
+      const place = `${home}/${entry.split(sep).join('/')}`;
+      if (statSync(join(game, place)).isFile() && !known.has(place)) wrong.push(`${place} is not in ${LOCK}`);
+    }
+  }
+  return wrong;
+}
+
+/**
+ * Copy the files this game uses, and any others named, from a checkout of the
+ * kit. Returns the ones that are new or different.
+ */
+export function take(kit: string, game: string, version: string, commit: string, others: string[] = []): string[] {
+  const first = !existsSync(join(game, LOCK));
+  const wrong = first ? [] : check(game);
+  if (wrong.length > 0) throw new Error(`nothing taken, because this would overwrite changes:\n  ${wrong.join('\n  ')}`);
+
+  const before = first ? {} : readLock(game).files;
+  const names = [...new Set(['build/kit.ts', ...Object.keys(before), ...others])].sort();
+  // Read them all before writing any, so a mistyped name changes nothing.
+  const bodies = names.map((name) => {
+    if (!(name.split('/')[0] in HOME) || !existsSync(join(kit, name))) throw new Error(`there is no ${name} in ${version}`);
+    return text(join(kit, name));
+  });
+
+  const files: Record<string, string> = {};
+  names.forEach((name, i) => {
+    const place = join(game, placeOf(name));
+    mkdirSync(dirname(place), { recursive: true });
+    writeFileSync(place, bodies[i]);
+    files[name] = hash(bodies[i]);
+  });
+  const lock: Lock = { kit: REPO, version, commit, files };
+  writeFileSync(join(game, LOCK), `${JSON.stringify(lock, null, 2)}\n`);
+  return names.filter((name) => files[name] !== before[name]).map(placeOf);
+}
+
+function takeRelease(version: string, others: string[]): void {
+  const kit = mkdtempSync(join(tmpdir(), 'dandoku-kit-'));
+  try {
+    const quiet = ['-c', 'advice.detachedHead=false'];
+    execFileSync('git', [...quiet, 'clone', '--quiet', '--depth', '1', '--branch', version, REPO, kit], { stdio: 'inherit' });
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: kit, encoding: 'utf8' }).trim();
+    const changed = take(kit, '.', version, commit, others);
+    console.log(`kit ${version}: ${changed.length === 0 ? 'nothing new' : changed.join(', ')}`);
+    console.log(`What changed, and anything to do for it: ${REPO}/blob/main/CHANGES.md`);
+  } finally {
+    rmSync(kit, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+function main([command, version = '', ...others]: string[]): void {
+  if (command === 'take' && /^v\d+$/.test(version)) {
+    takeRelease(version, others);
+  } else if (command === 'check' && version === '') {
+    const wrong = check('.');
+    if (wrong.length > 0) {
+      throw new Error(
+        `The kit files in this game are not as they were released:\n  ${wrong.join('\n  ')}\n` +
+          `Change them in ${REPO} and take the new version,\nor keep a file of your own outside ${Object.values(HOME).join(' and ')}.`,
+      );
+    }
+    console.log(`kit ${readLock('.').version}: as released`);
+  } else {
+    throw new Error('Usage: kit.ts check\n       kit.ts take <version> [more files]     such as: take v2 web/dom.ts');
+  }
+}
+
+// Only when run by itself. The tests import the two functions above.
+if (basename(process.argv[1] ?? '') === 'kit.ts') {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exitCode = 1;
+  }
+}
