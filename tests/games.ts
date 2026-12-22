@@ -7,12 +7,14 @@
  * then given this kit and built twice more. Those two builds must be the same,
  * byte for byte, and the game's own tests must pass. The games are then opened
  * in a real browser, all on one address, with this kit arriving as an update.
+ * Games with the kit's notice of a new version are built once more with a small
+ * change, to see that it comes up when it should and not otherwise.
  *
  * The list has the form of the site's own games.json. In a list of your own,
  * "repo" can be a folder on this machine, to try a change before it is pushed.
  */
 import { exec } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -53,7 +55,7 @@ async function tryIn({ slug, repo, ref }: Game): Promise<string | null> {
   const from = existsSync(repo) ? repo : `https://github.com/${repo}.git`;
   await run(`git clone --quiet --depth 1 --no-local --branch ${ref} "${from}" "${game}"`, WORK);
   if (!existsSync(join(game, 'kit.lock.json'))) return null;
-  const { version } = JSON.parse(readFileSync(join(game, 'kit.lock.json'), 'utf8')) as { version: string };
+  const { version, files } = JSON.parse(readFileSync(join(game, 'kit.lock.json'), 'utf8')) as { version: string; files: object };
 
   const buildTo = async (name: string): Promise<string> => {
     await run('npm run build', game);
@@ -68,6 +70,10 @@ async function tryIn({ slug, repo, ref }: Game): Promise<string | null> {
   const differs = difference(first, second);
   if (differs) throw new Error(`building it twice gives two different builds: ${differs}`);
   const tests = /^(?:ℹ|#) pass (\d+)/m.exec(await run('npm test --if-present', game))?.[1] ?? 'no';
+  if ('web/updates.ts' in files) {
+    appendFileSync(join(game, 'src/main.ts'), "\ndocument.documentElement.dataset.later = 'yes';\n");
+    await buildTo('later');
+  }
   return `has ${version}, given ${changed.length} changed files: builds, twice the same, ${tests} tests pass`;
 }
 
@@ -91,7 +97,8 @@ await Promise.all(games.map(async (game) => {
 }));
 if (failed === 0 && tried > 0) {
   console.log('Opening them in a browser');
-  failed = (await tryInBrowser(join(WORK, 'after'), join(WORK, 'before'))).length;
+  const later = join(WORK, 'later');
+  failed = (await tryInBrowser(join(WORK, 'after'), join(WORK, 'before'), existsSync(later) ? later : undefined)).length;
 }
 console.log(failed > 0 ? `${failed} wrong` : tried === 0 ? 'No game uses the kit yet.' : 'all fine');
 process.exitCode = failed > 0 ? 1 : 0;

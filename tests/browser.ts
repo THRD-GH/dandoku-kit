@@ -2,11 +2,13 @@
  * Opens built games in a real browser, all on one address as they are on
  * dandoku.com, and checks that they still open when the host is no help.
  *
- *   node tests/browser.ts <folder of builds> [<folder of earlier builds>]
+ *   node tests/browser.ts <folder of builds> [<earlier builds> [<later builds>]]
  *
  * Each folder holds one folder per game. The earlier builds, if given, are
  * opened first, and the others then arrive as an update, the way a player gets
- * them. It needs Edge or Chrome; set BROWSER to use another one.
+ * them. The later ones are for the notice of a new version: every game in there
+ * is deployed again while some players have it open and others do not. It needs
+ * Edge or Chrome; set BROWSER to use another one.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -132,8 +134,12 @@ async function startBrowser() {
     });
 
   return {
-    async tab() {
-      const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
+    /** Someone else, with a device of their own: nothing stored, and no workers. */
+    async player(): Promise<string> {
+      return (await call('Target.createBrowserContext')).browserContextId;
+    },
+    async tab(player?: string) {
+      const { targetId } = await call('Target.createTarget', { url: 'about:blank', browserContextId: player });
       const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
       const errors: string[] = [];
       heard.set(sessionId, (method, params) => {
@@ -143,6 +149,10 @@ async function startBrowser() {
       return {
         errors,
         go: (url: string) => call('Page.navigate', { url }, sessionId),
+        /** In front of the others on the same device. They are hidden then, and the page is told so. */
+        show: () => call('Page.bringToFront', {}, sessionId),
+        /** The width of a small phone. */
+        narrow: () => call('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }, sessionId),
         /** Drop what the browser itself has kept, so that only the worker's copy is left. */
         forget: () => call('Network.clearBrowserCache', {}, sessionId),
         async read(expression: string): Promise<Answer> {
@@ -169,39 +179,48 @@ async function startBrowser() {
 
 // ------------------------------------------------------------------ the checks
 
-/** Returns what went wrong: an empty list if nothing did. */
-export async function tryInBrowser(builds: string, earlier?: string): Promise<string[]> {
-  const games = readdirSync(builds).filter((slug) => existsSync(join(builds, slug, 'sw.js')));
-  const wrong: string[] = [];
-  const say = (ok: boolean, slug: string, line: string): void => {
-    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${slug.padEnd(8)} ${line}`);
-    if (!ok) wrong.push(`${slug}: ${line}`);
-  };
-  const versionIn = (folder: string, slug: string): string =>
-    /VERSION = ['"]([0-9a-f]+)['"]/.exec(readFileSync(join(folder, slug, 'sw.js'), 'utf8'))?.[1] ?? '';
+type Host = Awaited<ReturnType<typeof startHost>>;
+type Browser = Awaited<ReturnType<typeof startBrowser>>;
+type Tab = Awaited<ReturnType<Browser['tab']>>;
+type Say = (ok: boolean, slug: string, line: string) => void;
 
+const gamesIn = (folder: string): string[] => readdirSync(folder).filter((slug) => existsSync(join(folder, slug, 'sw.js')));
+const pageIn = (folder: string, slug: string): string => readFileSync(join(folder, slug, 'index.html'), 'utf8');
+const versionIn = (folder: string, slug: string): string =>
+  /VERSION = ['"]([0-9a-f]+)['"]/.exec(readFileSync(join(folder, slug, 'sw.js'), 'utf8'))?.[1] ?? '';
+
+const drawn = (slug: string): string => `location.pathname.startsWith('/${slug}/') && document.querySelector('#app')?.childElementCount > 0`;
+
+/** Wait until the worker on this device is the host's, with its files. */
+async function settled(tab: Tab, host: Host, slug: string): Promise<void> {
+  const version = versionIn(host.root, slug);
+  await until(`${slug}'s worker ${version} is running`, 20_000, () =>
+    tab.read(`(async () => {
+      const it = await navigator.serviceWorker.getRegistration();
+      if (it?.active?.state !== 'activated' || it.installing || it.waiting) return false;
+      // The cache is there before its files are, so look for the page in it.
+      const name = (await caches.keys()).find((name) => name.endsWith('-shell-${version}'));
+      return Boolean(name && await caches.match('/${slug}/', { cacheName: name, ignoreVary: true }));
+    })()`));
+}
+
+async function open(tab: Tab, host: Host, slug: string): Promise<void> {
+  await tab.go('about:blank');
+  await tab.go(`${host.url}${slug}/`);
+  await until(`${slug} is on the screen`, 15_000, () => tab.read(drawn(slug)));
+  await settled(tab, host, slug);
+}
+
+/** One player with every game: they all have to open whatever the host does. */
+async function withoutHelp(browser: Browser, say: Say, builds: string, earlier?: string): Promise<void> {
+  const games = gamesIn(builds);
   const host = await startHost();
-  const browser = await startBrowser();
   try {
     const tabs = new Map(await Promise.all(games.map(async (slug) => [slug, await browser.tab()] as const)));
-    const drawn = (slug: string) => `location.pathname.startsWith('/${slug}/') && document.querySelector('#app')?.childElementCount > 0`;
-
     // One after another: each worker that starts can harm the ones before it.
     const openAll = async (folder: string): Promise<void> => {
       host.root = folder;
-      for (const [slug, tab] of tabs) {
-        await tab.go('about:blank');
-        await tab.go(`${host.url}${slug}/`);
-        await until(`${slug} is on the screen`, 15_000, () => tab.read(drawn(slug)));
-        await until(`${slug}'s worker ${versionIn(folder, slug)} is running`, 20_000, () =>
-          tab.read(`(async () => {
-            const it = await navigator.serviceWorker.getRegistration();
-            if (it?.active?.state !== 'activated' || it.installing || it.waiting) return false;
-            // The cache is there before its files are, so look for the page in it.
-            const name = (await caches.keys()).find((name) => name.endsWith('-shell-${versionIn(folder, slug)}'));
-            return Boolean(name && await caches.match('/${slug}/', { cacheName: name, ignoreVary: true }));
-          })()`));
-      }
+      for (const [slug, tab] of tabs) await open(tab, host, slug);
     };
     if (earlier) await openAll(earlier);
     await openAll(builds);
@@ -220,9 +239,8 @@ export async function tryInBrowser(builds: string, earlier?: string): Promise<st
         }
         return found;
       })()`) as [string, string][];
-      const now = versionIn(builds, slug);
-      const page = readFileSync(join(builds, slug, 'index.html'), 'utf8');
-      const good = shells.length === 1 && shells[0][0].endsWith(`-${now}`) && shells[0][1] === page;
+      const page = pageIn(builds, slug);
+      const good = shells.length === 1 && shells[0][0].endsWith(`-${versionIn(builds, slug)}`) && shells[0][1] === page;
       say(good, slug, good ? `one copy on the device, ${shells[0][0]}` : `copies on the device: ${shells.map(([name, body]) => `${name}${body === page ? '' : ' (another page)'}`).join(', ') || 'none'}`);
     }
 
@@ -232,8 +250,8 @@ export async function tryInBrowser(builds: string, earlier?: string): Promise<st
       await Promise.all([...tabs].map(async ([slug, tab]) => {
         const since = Date.now();
         tab.go(`${host.url}${slug}/`).catch(() => {});
-        const open = await until('', PATIENCE, () => tab.read(drawn(slug))).catch(() => false);
-        say(Boolean(open), slug, `host ${state}: ${open ? `open after ${((Date.now() - since) / 1000).toFixed(1)} s` : `not open after ${PATIENCE / 1000} s`}`);
+        const there = await until('', PATIENCE, () => tab.read(drawn(slug))).catch(() => false);
+        say(Boolean(there), slug, `host ${state}: ${there ? `open after ${((Date.now() - since) / 1000).toFixed(1)} s` : `not open after ${PATIENCE / 1000} s`}`);
       }));
       host.become('up');
       await Promise.all([...tabs.values()].map((tab) => tab.go('about:blank')));
@@ -246,16 +264,99 @@ export async function tryInBrowser(builds: string, earlier?: string): Promise<st
       if (tab.errors.length > 0) say(false, slug, `errors on the page: ${tab.errors.join(' | ')}`);
     }));
   } finally {
-    await browser.stop();
     host.stop();
+  }
+}
+
+/** Those who have the old version on the screen are told of a new one, and nobody else. */
+async function newVersion(browser: Browser, say: Say, builds: string, later: string): Promise<void> {
+  /** What the notice says, or an empty line. */
+  const told = (tab: Tab): Promise<string> => tab.read("document.querySelector('.update-notice')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''");
+  const press = (tab: Tab, label: string): Promise<unknown> =>
+    tab.read(`[...document.querySelectorAll('.update-notice button')].find((node) => node.textContent === '${label}').click()`).catch(() => {});
+  /** The files a page is built from. */
+  const files = (html: string): string => [...html.matchAll(/assets\/([\w.-]+)/g)].map(([, name]) => name).sort().join();
+  const isNew = async (tab: Tab, slug: string): Promise<boolean> => files(await tab.read('document.head.innerHTML')) === files(pageIn(later, slug));
+
+  const host = await startHost();
+  try {
+    host.root = builds;
+    const players = await Promise.all(gamesIn(later).map(async (slug) => {
+      // One player has the game open twice when it is deployed, with the second page
+      // in front. Another player opens it afterwards.
+      const here = await browser.player();
+      const [first, second, after] = [await browser.tab(here), await browser.tab(here), await browser.tab(await browser.player())];
+      for (const tab of [first, second, after]) await open(tab, host, slug);
+      await after.go('about:blank');
+      await after.forget();
+      await first.narrow();
+      return { slug, first, second, after };
+    }));
+
+    host.root = later;
+    await Promise.all(players.map(async ({ slug, first, second, after }) => {
+      await first.show();
+      await until('', 15_000, () => told(first)).catch(() => '');
+      const words = await told(first);
+      const place = await first.read(`(() => {
+        const node = document.querySelector('.update-notice');
+        if (!node) return null;
+        const { left, top, right, bottom } = node.getBoundingClientRect();
+        return getComputedStyle(node).position === 'fixed' && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+      })()`);
+      say(words === 'A new version is ready. Later Reload' && place === true, slug, `open during a deploy: "${words}"${place === false ? ', not in its place on a narrow screen' : ''}`);
+
+      await until('', 5000, () => told(second)).catch(() => '');
+      await press(second, 'Reload');
+      const reloaded = await until('', 10_000, () => isNew(second, slug)).catch(() => false);
+      await sleep(1000);
+      say(reloaded && (await told(second)) === '', slug, `Reload brings the new version: ${reloaded}, and then says "${await told(second)}"`);
+
+      await open(after, host, slug);
+      await sleep(1500);
+      say((await isNew(after, slug)) && (await told(after)) === '', slug, `opened after the deploy: the new version: ${await isNew(after, slug)}, told "${await told(after)}"`);
+    }));
+
+    // Another deploy, for the player who said Later.
+    await Promise.all(players.map(({ first }) => press(first, 'Later')));
+    host.root = builds;
+    await Promise.all(players.map(async ({ slug, first, second, after }) => {
+      await second.show();
+      await first.show();
+      await settled(first, host, slug);
+      await sleep(1000);
+      const words = await told(first);
+      say(words === '', slug, `after Later: ${words === '' ? 'nothing more is said' : `"${words}"`}`);
+      const errors = [first, second, after].flatMap((tab) => tab.errors);
+      if (errors.length > 0) say(false, slug, `errors on the page: ${errors.join(' | ')}`);
+    }));
+  } finally {
+    host.stop();
+  }
+}
+
+/** Returns what went wrong: an empty list if nothing did. */
+export async function tryInBrowser(builds: string, earlier?: string, later?: string): Promise<string[]> {
+  const wrong: string[] = [];
+  const say: Say = (ok, slug, line) => {
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${slug.padEnd(8)} ${line}`);
+    if (!ok) wrong.push(`${slug}: ${line}`);
+  };
+  const browser = await startBrowser();
+  try {
+    // Side by side, on hosts of their own. Both finish before the browser goes.
+    const parts = await Promise.allSettled([withoutHelp(browser, say, builds, earlier), later && newVersion(browser, say, builds, later)]);
+    for (const part of parts) if (part.status === 'rejected') throw part.reason;
+  } finally {
+    await browser.stop();
   }
   return wrong;
 }
 
 if (basename(process.argv[1] ?? '') === 'browser.ts') {
-  const [builds, earlier] = process.argv.slice(2);
-  if (!builds) throw new Error('Usage: browser.ts <folder of builds> [<folder of earlier builds>]');
-  const wrong = await tryInBrowser(builds, earlier);
+  const [builds, earlier, later] = process.argv.slice(2);
+  if (!builds) throw new Error('Usage: browser.ts <folder of builds> [<earlier builds> [<later builds>]]');
+  const wrong = await tryInBrowser(builds, earlier, later);
   console.log(wrong.length === 0 ? 'all fine' : `${wrong.length} wrong`);
   process.exitCode = wrong.length === 0 ? 0 : 1;
 }

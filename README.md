@@ -11,9 +11,14 @@ game until that game takes a newer one.
 | `build/service-worker.ts` | Writes `dist/sw.js` after a build, so that the game opens without a connection. |
 | `build/stamp.ts` | The commit and time a game shows as its build. |
 | `build/kit.ts` | Takes a version of the kit into a game, and checks the copy that is there. |
+| `web/updates.ts`, `web/updates.css` | Start the worker, say when a new version is ready, and let a player ask for one. |
+| `web/dom.ts` | Helpers for building pages by hand, and for writing times, dates and counts. |
+| `web/wakelock.ts` | Keeps the screen on while a puzzle is open. |
+| `web/backgrounds.ts` | The six background patterns, and the player's own photo. |
+| `web/fireworks.ts` | Fireworks above a dojo, for a solved puzzle. |
 
-Files in `build/` go into a game's `tools/kit/`. Code for the browser will live
-in `web/` here and go into `src/kit/`.
+Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
+`src/kit/`. A game takes the ones it uses.
 
 ## Taking a version into a game
 
@@ -36,7 +41,7 @@ and it stops the build if a kit file in the game is not as it was released.
 A game without the kit runs the same command from a checkout of this repo:
 
 ```
-node ../dandoku-kit/build/kit.ts take v1 build/service-worker.ts build/stamp.ts
+node ../dandoku-kit/build/kit.ts take v2 build/service-worker.ts build/stamp.ts
 ```
 
 Then it needs three small edits.
@@ -65,6 +70,31 @@ export default defineConfig({ base: './', define: buildStamp() });
 "build": "node tools/kit/kit.ts check && tsc --noEmit && vite build && node tools/build-sw.ts"
 ```
 
+### The files for the browser
+
+Most are imported from `src/kit/` as they are. Two need something from the game.
+
+The notice of a new version needs its stylesheet, imported before the game's own
+so that the game can change it, and the classes of its two buttons:
+
+```ts
+import './kit/updates.css';
+import './style.css';
+import { registerServiceWorker } from './kit/updates.ts';
+
+registerServiceWorker({ later: 'btn', reload: 'btn primary' });
+```
+
+The backgrounds need the key the player's photo is kept under. It starts with
+the game's prefix, because the games share one address and so one storage:
+
+```ts
+import { backgroundsWith } from '../kit/backgrounds.ts';
+
+export { BACKGROUNDS } from '../kit/backgrounds.ts';
+export const { customPhoto, forgetPhoto, keepPhoto, applyBackground } = backgroundsWith('sv:v1:background');
+```
+
 ## Changing the kit
 
 Change it here, never in a game's copy.
@@ -72,7 +102,7 @@ Change it here, never in a game's copy.
 1. Make the change, with a test for it.
 2. Run `npm test`, then `npm run test:games`. The second builds every game with
    the changed kit and opens them all in a real browser. It needs Edge or Chrome
-   and takes about a minute.
+   and takes a minute or two.
 3. Say in `CHANGES.md` what changed and what a game has to do for it, under a
    heading called "Next".
 4. Push to `main`. To make a version of it, rename that heading to the next
@@ -90,6 +120,7 @@ file of its own, outside the kit folders.
 A kit file:
 
 - imports nothing from a game, and no packages
-- has no storage keys and no words for players: the game passes them in
+- has no storage keys: the game passes them in
+- has no words for players that would not be the same in every game
 - has nothing to do with making puzzles, because the puzzle behind a number must
   never change

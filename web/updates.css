@@ -1,0 +1,33 @@
+/*
+ * The notice that a new version is ready (updates.ts). Import this before the
+ * game's own stylesheet, which can then change anything here.
+ */
+.update-notice {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 80;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  padding: 9px 10px 9px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius, 2px);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 4px 4px 0 var(--shadow);
+  font-size: 13px;
+}
+
+.update-notice span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.update-notice button {
+  padding: 7px 12px;
+  font-size: 15px;
+}
