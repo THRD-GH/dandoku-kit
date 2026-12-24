@@ -114,7 +114,7 @@ It finds out by itself which game it is, uses one browser and takes under two mi
 | `twice` | Played on in a second tab: the first takes it in and overwrites nothing. |
 | `solved` | Solved in a second tab: no other tab offers it, brings it back or loses the result. |
 | `full` | No room in the browser's storage: the entries stay on the board. |
-| `hurried` | A second tap in the same place, right after the main page has come up, presses nothing there. Any other press answers at once. |
+| `hurried` | A second tap in the same place, right after a page has come up or a panel was closed with its own button, does nothing. Any other press answers at once, and so does the second of two taps beside a panel. |
 
 `play.ts dist twice,full` tries only those two, and `SIZE=1366x650` uses another
 window. The game's agent runs it once on the last commit, before saying it is done. If a
