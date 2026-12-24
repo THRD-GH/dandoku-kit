@@ -1,0 +1,431 @@
+/**
+ * Plays one built game in a real browser, and tries what all four games promise
+ * about a puzzle that is left, solved, or open twice.
+ *
+ *   node tests/play.ts <the game's dist folder> [case,case]
+ *
+ * From a game's own folder, after its build:
+ *
+ *   node ../dandoku-kit/tests/play.ts dist
+ *
+ * It finds out by itself which game it is, uses one browser and takes about a
+ * minute. The cases:
+ *
+ *   untouched   a puzzle opened and left without an entry is not kept
+ *   closed      a page that is closed still puts its time down
+ *   finished    the finished board can be looked at again until another puzzle is started
+ *   twice       played in a second tab: the first takes it in and overwrites nothing
+ *   solved      solved in a second tab: no other tab offers it, brings it back or loses the result
+ *   full        no room in the browser's storage: the entries stay on the board
+ *
+ * SIZE=1366x650 for another window. Below 1000 px wide it is a touch screen.
+ * It needs Edge or Chrome; set BROWSER to use another one.
+ */
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { sleep, startBrowser, startHost, until } from './browser.ts';
+
+/** By the two letters in front of a game's keys in storage: its address, and the button that starts a puzzle. */
+const GAMES: Record<string, { slug: string; start: string }> = {
+  sv: { slug: 'sudoku', start: `[...document.querySelectorAll('button')].find((b) => /^play random$/i.test(b.textContent.trim()))` },
+  ks: { slug: 'killer', start: `document.querySelector('.source.classic')` },
+  sd: { slug: 'solduku', start: `document.querySelector('.source')` },
+  kk: { slug: 'kakuro', start: `document.querySelector('.level-play')` },
+};
+/** Longer than any run takes. After it the browser is closed, whatever it is doing. */
+const LIMIT = 170_000;
+
+const dist = resolve(process.argv[2] ?? 'dist');
+if (!existsSync(join(dist, 'sw.js'))) throw new Error(`No built game in ${dist}. Usage: play.ts <the game's dist folder> [case,case]`);
+const prefix = /([a-z]{2})-shell-/.exec(readFileSync(join(dist, 'sw.js'), 'utf8'))?.[1] ?? '';
+const game = GAMES[prefix];
+if (!game) throw new Error(`"${prefix}" is none of the four games`);
+/** Solduku has cards instead of digits. */
+const cards = game.slug === 'solduku';
+const [width, height] = (process.env.SIZE ?? '390x844').split('x').map(Number);
+const touch = width < 1000;
+
+// ------------------------------------------------- what to look for on the page
+
+const PANELS = `[...document.querySelectorAll('.overlay, .shade')]`;
+const BUTTONS = `[...(${PANELS}.pop() ?? document).querySelectorAll('button')].filter((b) => b.offsetParent)`;
+const CELLS = `[...document.querySelectorAll('.play .board .cell')]`;
+const ON_BOARD = `${CELLS}.length > 30`;
+const PRINTED = `(c.matches('.given, .clue, .off') || Boolean(c.querySelector('.given')))`;
+const ANSWER = `((c.querySelector('.scard') ?? c.querySelector('.big, .digit'))?.textContent ?? '').trim()`;
+const ENTRIES = `${CELLS}.filter((c) => !${PRINTED} && ${ANSWER}).length`;
+const WIN_BOX = `[...document.querySelectorAll('.overlay .panel, .shade .panel')].find((p) => /solved|complete/i.test(p.textContent))`;
+const RESUME = `${BUTTONS}.find((b) => /unfinished|^resume/i.test(b.textContent.trim()))`;
+const FINISHED = `${BUTTONS}.find((b) => !b.closest('.play') && /^finished (board|deal)/i.test(b.textContent.trim()))`;
+const HAND = `[...document.querySelectorAll('.play .hand-row .pcard:not(.empty):not(.undrawn)')]`;
+const FITS = `(document.querySelector('.play .board .cell.safe') ?? document.querySelector('.play .board .cell.legal'))`;
+const CLOCK = `([...document.querySelectorAll('.play .timer, .play .timerbox, .play .clock')].find((n) => n.offsetParent)?.textContent ?? '').trim()`;
+/** Every unfinished game in storage. Kakuro keeps them in one table, the others one by one. */
+const KEPT = `Object.keys(localStorage).filter((k) => k.startsWith('${prefix}:v1:save')).flatMap((k) => { const v = JSON.parse(localStorage[k]); return v?.puzzle ? [v] : Object.values(v ?? {}); })`;
+const RESULTS = `Object.values(JSON.parse(localStorage['${prefix}:v1:history'] ?? '{}')).filter((r) => r.finished && (r.bestMs ?? r.bestTimeMs ?? r.bestScore)).length`;
+/** What a finished board must leave alone. */
+const STORED = `JSON.stringify(Object.keys(localStorage).filter((k) => k.startsWith('${prefix}:') && !/cache|settings/.test(k)).sort().map((k) => [k, localStorage[k]]))`;
+/** Panels that can come up by themselves, and the button that is safe to press in each. */
+const HARMLESS = ['Skip tutorial', 'Choose a level', 'Got it', 'Skip', 'Close', 'Done', 'Play on', 'Cancel', 'Keep playing', 'Not now'];
+
+// ------------------------------------------------------------- one open copy
+
+const folder = mkdtempSync(join(tmpdir(), 'dandoku-kit-play-'));
+cpSync(dist, join(folder, game.slug), { recursive: true });
+const host = await startHost();
+host.root = folder;
+const browser = await startBrowser();
+
+/** The value once it is the one expected, or whatever it still is after four seconds. Another tab may hear of a change late. */
+async function settles<T>(read: () => Promise<T>, want: T): Promise<T> {
+  const end = Date.now() + 4000;
+  let value = await read();
+  while (value !== want && Date.now() < end) {
+    await sleep(100);
+    value = await read();
+  }
+  return value;
+}
+
+/** The last entry of a puzzle that is otherwise solved. */
+interface Last {
+  cell: number;
+  digit: number;
+}
+
+/** A tab with the game. Tabs of the same device share what is stored. */
+async function open(device: string) {
+  const tab = await browser.tab(device);
+  await tab.show();
+  await tab.raw('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: touch });
+  if (touch) await tab.raw('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await tab.go(`${host.url}no-such-page/`);
+  await sleep(150);
+  await tab.read(`localStorage['${prefix}:v1:settings'] ??= JSON.stringify({ theme: 'day', themeChosen: true, introSeen: true })`);
+
+  const key = async (name: string, code = name, number = 0, modifiers = 0): Promise<void> => {
+    for (const type of ['rawKeyDown', 'keyUp']) await tab.raw('Input.dispatchKeyEvent', { type, key: name, code, windowsVirtualKeyCode: number, modifiers });
+  };
+  /** A digit as an answer, not as a small mark: Shift and the key with that digit on it. */
+  const answer = (digit: number): Promise<void> => key(' !@#$%^&*('[digit], `Digit${digit}`, 48 + digit, 8);
+  /** Near its left end: some rows have a second button on the right. */
+  const tap = async (element: string): Promise<void> => {
+    const at = await tab.read(`(() => { const it = ${element}; if (!it) return null; it.scrollIntoView({ block: 'nearest' }); const r = it.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 30), y: r.y + r.height / 2 }; })()`);
+    if (!at) throw new Error(`nothing to press: ${element.slice(0, 120)}`);
+    if (touch) {
+      await tab.raw('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      await sleep(30);
+      await tab.raw('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      for (const type of ['mousePressed', 'mouseReleased']) await tab.raw('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    }
+  };
+  const clear = async (): Promise<void> => {
+    for (let tries = 0; tries < 6 && (await tab.read(`${PANELS}.length > 0`)); tries++) {
+      const pressed = await tab.read(`(() => { for (const label of ${JSON.stringify(HARMLESS)}) { const hit = ${BUTTONS}.find((b) => b.textContent.trim() === label || b.getAttribute('aria-label') === label); if (hit) { hit.click(); return true; } } return false; })()`);
+      if (!pressed) await key('Escape', 'Escape', 27);
+      await sleep(400);
+    }
+  };
+  const entries = (): Promise<number> => tab.read(ENTRIES);
+  /** How many entries the stored game has, or none if no game is stored. */
+  const kept = (): Promise<number | null> =>
+    tab.read(`(() => { const g = ${KEPT}[0]; return g ? (g.placed ?? g.values).filter((v, i) => v && !(g.puzzle.givens ?? [])[i]).length : null; })()`);
+
+  return {
+    tab, key, tap, answer, entries, kept,
+    results: (): Promise<number> => tab.read(RESULTS),
+    /** The button on the main page that goes on with a game, in its own words, or nothing. */
+    offers: (): Promise<string> => tab.read(`${RESUME}?.textContent.trim() ?? ''`),
+    offersFinished: (): Promise<boolean> => tab.read(`Boolean(${FINISHED})`),
+    look: async () => ({ board: await tab.read(`${CELLS}.map((c) => ${ANSWER}).join()`), clock: await tab.read(CLOCK), stored: await tab.read(STORED) }),
+    async go(): Promise<void> {
+      await tab.go('about:blank');
+      await tab.go(`${host.url}${game.slug}/`);
+      await until('the main page', 20_000, () => tab.read(`document.querySelector('#app')?.childElementCount > 0`));
+      await sleep(400);
+      await clear();
+    },
+    async start(): Promise<void> {
+      await tap(game.start);
+      await until('a puzzle', 30_000, () => tab.read(ON_BOARD));
+      await sleep(500);
+      await clear();
+    },
+    async resume(): Promise<void> {
+      await tap(RESUME);
+      await until('the puzzle that was left', 9000, () => tab.read(ON_BOARD));
+      await sleep(400);
+      await clear();
+    },
+    /** One more entry: a digit in an empty cell, or in Solduku a card that fits. */
+    async enter(): Promise<void> {
+      const before = await entries();
+      if (cards) {
+        if (!(await tab.read(`${HAND}.length`))) {
+          await tap(`document.querySelector('.play .deckpile')`);
+          await sleep(700);
+        }
+        for (let i = 0; i < 7 && !(await tab.read(`Boolean(${FITS})`)); i++) {
+          await tap(`${HAND}[${i}]`);
+          await sleep(200);
+        }
+        await tap(FITS);
+        await sleep(300);
+        await clear();
+      } else {
+        const cell = await tab.read(`${CELLS}.findIndex((c, i) => i > 8 && !${PRINTED} && !${ANSWER})`);
+        await tap(`${CELLS}[${cell}]`);
+        await sleep(150);
+        for (const digit of [5, 1, 9]) {
+          await answer(digit);
+          await sleep(150);
+          if ((await entries()) > before) break;
+        }
+      }
+      await until('one more entry on the board', 3000, async () => (await entries()) === before + 1);
+      // The game stores it 0.4 s later.
+      await sleep(700);
+    },
+    async solve({ cell, digit }: Last): Promise<void> {
+      if (cards) await tap(`${HAND}[0]`);
+      await sleep(200);
+      if (cards || !(await tab.read(`${CELLS}[${cell}].matches('.sel, .selected')`))) await tap(`${CELLS}[${cell}]`);
+      await sleep(200);
+      if (!cards) await answer(digit);
+      await until('the win box', 9000, () => tab.read(`Boolean(${WIN_BOX})`));
+      // It takes no Escape in its first 0.4 s.
+      await sleep(700);
+      await key('Escape', 'Escape', 27);
+      await until('the win box closes', 3000, () => tab.read(`!${WIN_BOX}`));
+    },
+    /** Out by the phone's own way, Back, and past the question if there is one. */
+    async leave(): Promise<void> {
+      for (let tries = 0; tries < 5 && (await tab.read(ON_BOARD)); tries++) {
+        await clear();
+        await tab.read('history.back()');
+        await sleep(600);
+        await tab.read(`${PANELS}.length > 0 && ${BUTTONS}.find((b) => /leave|main menu|yes|go/i.test(b.textContent))?.click()`);
+        await sleep(300);
+      }
+      if (await tab.read(ON_BOARD)) throw new Error('Back does not lead to the main page');
+    },
+    /** In front of the other tabs again, and past the pause screen where the game has one. */
+    async comeBack(): Promise<void> {
+      await tab.show();
+      await sleep(600);
+      if (await tab.read(`Boolean(document.querySelector('.paused h2'))`)) await key('Escape', 'Escape', 27);
+      await until('the pause ends', 3000, () => tab.read(`!document.querySelector('.paused h2')`));
+    },
+  };
+}
+type Copy = Awaited<ReturnType<typeof open>>;
+
+/** Leaves a puzzle in storage that lacks one entry, with the main page open. */
+async function nearlySolved(copy: Copy): Promise<Last> {
+  await copy.go();
+  if (cards) {
+    // A deal played by hand up to its last card.
+    const deal = JSON.parse(readFileSync(new URL('./solduku-deal.json', import.meta.url), 'utf8')) as { cell: number; stored: Record<string, string> };
+    await copy.tab.read(`Object.assign(localStorage, ${JSON.stringify(deal.stored)}) && 1`);
+    await copy.go();
+    return { cell: deal.cell, digit: 0 };
+  }
+  await copy.start();
+  await copy.enter();
+  await copy.leave();
+  const last: Last = await copy.tab.read(`(() => {
+    const at = Object.keys(localStorage).find((k) => k.startsWith('${prefix}:v1:save'));
+    const all = JSON.parse(localStorage[at]);
+    const it = all.puzzle ? all : Object.values(all)[0];
+    const { solution, givens = [] } = it.puzzle;
+    const cell = solution.findIndex((v, i) => i > 30 && v > 0 && !givens[i]);
+    it.values = solution.map((v, i) => (i === cell ? 0 : v));
+    (it.pencils ?? it.marks).fill(0);
+    if (it.past) it.past = it.future = [];
+    localStorage[at] = JSON.stringify(all);
+    return { cell, digit: solution[cell] };
+  })()`);
+  await copy.go();
+  return last;
+}
+
+// ----------------------------------------------------------------- the cases
+
+let wrong = 0;
+const say = (ok: boolean, line: string): void => {
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${game.slug.padEnd(8)} ${line}`);
+  if (!ok) wrong += 1;
+};
+
+const cases: Record<string, () => Promise<void>> = {
+  async untouched() {
+    const a = await open(await browser.player());
+    await a.go();
+    await a.start();
+    await a.leave();
+    await sleep(700);
+    const kept = await a.kept();
+    const offers = await a.offers();
+    say(kept === null && offers === '', `opened and left without an entry: ${kept === null ? 'nothing' : 'a game'} stored, the main page offers "${offers}"`);
+  },
+
+  async closed() {
+    const device = await browser.player();
+    const a = await open(device);
+    await a.go();
+    await a.start();
+    await a.enter();
+    const time = (): Promise<number> => b.tab.read(`${KEPT}[0].elapsedMs`);
+    const b = await open(device);
+    await a.comeBack();
+    const before = await time();
+    await sleep(4000);
+    await a.tab.go('about:blank');
+    await sleep(1000);
+    const seconds = ((await time()) - before) / 1000;
+    // The clock may tick once a second, so the last one can be missing.
+    say(seconds > 2.5 && seconds < 8, `closed 4 s after the last entry: ${seconds.toFixed(1)} s more on the stored clock`);
+  },
+
+  async finished() {
+    const a = await open(await browser.player());
+    const last = await nearlySolved(a);
+    await a.resume();
+    await a.solve(last);
+    const was = await a.look();
+    const compare = async (when: string): Promise<void> => {
+      await sleep(500);
+      const now = await a.look();
+      const differs = [now.board !== was.board && 'another board', now.clock !== was.clock && `the clock at ${now.clock} instead of ${was.clock}`, now.stored !== was.stored && 'something was stored'].filter(Boolean);
+      say(differs.length === 0, `${when}: ${differs.join(', ') || `the board as it was, ${was.clock}`}`);
+    };
+    await a.leave();
+    if (!(await a.offersFinished())) return say(false, 'solved and left: the main page does not offer the finished board');
+    await a.tap(FINISHED);
+    await compare('solved, left, and "Finished" pressed on the main page');
+    // Neither a press nor a key may do anything to it now.
+    await a.tap(`${CELLS}.find((c, i) => i > 20 && !${PRINTED})`);
+    await a.answer(3);
+    await a.key('Delete', 'Delete', 46);
+    await sleep(900);
+    await compare('a cell pressed, a digit and Delete');
+    if (!cards) {
+      await a.tab.read(`[...document.querySelectorAll('.play button')].find((b) => b.offsetParent && /^(menu|puzzle menu|this puzzle)$/i.test(b.getAttribute('aria-label') ?? ''))?.click()`);
+      await sleep(500);
+      await a.tab.read(`${BUTTONS}.find((b) => /^stats/i.test(b.textContent.trim()))?.click()`);
+      await sleep(700);
+      const gone = !(await a.tab.read(ON_BOARD));
+      await a.tab.read('history.back()');
+      await sleep(500);
+      if (gone) await compare('Stats and back');
+      else say(false, 'Stats did not open from the finished board');
+    }
+    await a.leave();
+    const still = await a.offersFinished();
+    await a.start();
+    await a.enter();
+    await a.leave();
+    say(still && !(await a.offersFinished()), `offered again after a look: ${still}; still offered once another puzzle was started: ${await a.offersFinished()}`);
+  },
+
+  async twice() {
+    const device = await browser.player();
+    const a = await open(device);
+    await a.go();
+    await a.start();
+    await a.enter();
+    const b = await open(device);
+    await b.go();
+    await b.resume();
+    await b.enter();
+    await b.enter();
+    await a.comeBack();
+    const shown = await settles(a.entries, 3);
+    // Out of sight again: a phone stops the page here, so whatever it writes, it writes now.
+    await b.tab.show();
+    await sleep(1000);
+    const left = await b.kept();
+    await a.comeBack();
+    await a.enter();
+    const more = await a.entries();
+    await a.leave();
+    const end = await settles(a.kept, 4);
+    say(shown === 3 && left === 3 && more === 4 && end === 4, `one entry, two more in a second tab, one more here: ${shown}, ${left}, ${more} and ${end} (should be 3, 3, 4 and 4)`);
+  },
+
+  async solved() {
+    const device = await browser.player();
+    const a = await open(device);
+    const last = await nearlySolved(a);
+    await a.resume();
+    const menu = await open(device);
+    await menu.go();
+    const before = await menu.offers();
+    const b = await open(device);
+    await b.go();
+    await b.resume();
+    await b.solve(last);
+    await menu.comeBack();
+    const after = await settles(menu.offers, '');
+    say(before !== '' && after === '', `a main page left open offered "${before}"; solved in another tab it offers "${after}"`);
+    await a.comeBack();
+    await a.leave();
+    await sleep(700);
+    const back = await a.kept();
+    await a.start();
+    await a.enter();
+    await a.leave();
+    say(back === null && (await a.results()) === 1, `the tab that still had it open: ${back === null ? 'not stored again' : 'STORED AGAIN'}; results kept after another puzzle: ${await a.results()} (should be 1)`);
+  },
+
+  async full() {
+    const device = await browser.player();
+    const a = await open(device);
+    await a.go();
+    await a.start();
+    await a.enter();
+    await a.tab.read(`(() => { const write = Storage.prototype.setItem; window.noRoom = true; Storage.prototype.setItem = function (...all) { if (window.noRoom) throw new DOMException('no room', 'QuotaExceededError'); return write.apply(this, all); }; return 1; })()`);
+    await a.enter();
+    await a.enter();
+    const b = await open(device);
+    await b.go();
+    await a.comeBack();
+    await sleep(500);
+    const shown = await a.entries();
+    await a.tab.read('window.noRoom = false');
+    await a.enter();
+    await a.leave();
+    const end = await settles(a.kept, 4);
+    say(shown === 3 && end === 4, `one entry stored, then two without room: ${shown} on the board when shown again; with room again and one more, ${end} stored (should be 3 and 4)`);
+  },
+};
+
+const asked = process.argv[3]?.split(',') ?? Object.keys(cases);
+const unknown = asked.filter((name) => !cases[name]);
+const finish = async (): Promise<void> => {
+  await browser.stop();
+  host.stop();
+  rmSync(folder, { recursive: true, force: true });
+};
+const late = setTimeout(async () => {
+  console.log(`  FAIL ${game.slug.padEnd(8)} stopped after ${LIMIT / 1000} s`);
+  await finish();
+  process.exit(1);
+}, LIMIT);
+try {
+  if (unknown.length > 0) throw new Error(`No such case: ${unknown.join(', ')}. There are ${Object.keys(cases).join(', ')}`);
+  for (const name of asked) {
+    try {
+      await cases[name]();
+    } catch (error) {
+      say(false, `${name} did not get to its end: ${(error as Error).message}`);
+    }
+  }
+} finally {
+  clearTimeout(late);
+  await finish();
+}
+console.log(wrong === 0 ? 'all fine' : `${wrong} wrong`);
+process.exitCode = wrong === 0 ? 0 : 1;

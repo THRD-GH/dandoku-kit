@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"tests/*.test.ts\"",
-    "test:games": "node tests/games.ts"
+    "test:games": "node tests/games.ts",
+    "test:play": "node tests/play.ts"
   }
 }

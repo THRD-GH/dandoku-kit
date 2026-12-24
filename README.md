@@ -95,6 +95,30 @@ export { BACKGROUNDS } from '../kit/backgrounds.ts';
 export const { customPhoto, forgetPhoto, keepPhoto, applyBackground } = backgroundsWith('sv:v1:background');
 ```
 
+## Trying a game
+
+One script for what all four games promise about a puzzle that is left, solved, or
+open twice. In the game's own folder, after a build:
+
+```
+node ../dandoku-kit/tests/play.ts dist
+```
+
+It finds out by itself which game it is, uses one browser and takes about a minute:
+
+| Case | What has to hold |
+|---|---|
+| `untouched` | A puzzle opened and left without an entry is not kept. |
+| `closed` | A page that is closed still puts its time down. |
+| `finished` | The finished board can be looked at again until another puzzle is started. |
+| `twice` | Played on in a second tab: the first takes it in and overwrites nothing. |
+| `solved` | Solved in a second tab: no other tab offers it, brings it back or loses the result. |
+| `full` | No room in the browser's storage: the entries stay on the board. |
+
+`play.ts dist twice,full` tries only those two, and `SIZE=1366x650` uses another
+window. The game's agent runs it once on the last commit, before saying it is done. If a
+new promise is made for all four games, it gets a case here instead of a script in each.
+
 ## Changing the kit
 
 Change it here, never in a game's copy.

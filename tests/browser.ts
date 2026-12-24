@@ -40,9 +40,9 @@ const PATIENCE = 6000;
 /** The strip at the bottom of an iPhone that belongs to the phone. */
 const HOME_BAR = 34;
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function until<T>(what: string, limit: number, read: () => Promise<T> | T): Promise<T> {
+export async function until<T>(what: string, limit: number, read: () => Promise<T> | T): Promise<T> {
   const end = Date.now() + limit;
   for (;;) {
     // A page still waiting for the host may not answer at all.
@@ -58,7 +58,7 @@ async function until<T>(what: string, limit: number, read: () => Promise<T> | T)
 type State = 'up' | 'off' | 'silent' | 'failing';
 
 /** A host like GitHub Pages: ten minutes in the browser's cache, then an ETag. */
-async function startHost() {
+export async function startHost() {
   const host = {
     root: '',
     state: 'up' as State,
@@ -103,7 +103,7 @@ type Params = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Answer = any;
 
-async function startBrowser() {
+export async function startBrowser() {
   const exe = BROWSERS.find((path) => path && existsSync(path));
   if (!exe) throw new Error('no browser found: set BROWSER to the path of Edge or Chrome');
   const profile = mkdtempSync(join(tmpdir(), 'dandoku-kit-browser-'));
@@ -112,6 +112,13 @@ async function startBrowser() {
   if (process.env.CI) args.unshift('--no-sandbox');
   const child: ChildProcess = spawn(exe, args, { windowsHide: true, stdio: 'ignore' });
   const gone = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  const kill = (): void => {
+    if (child.exitCode !== null) return;
+    if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', `${child.pid}`], { windowsHide: true });
+    else child.kill('SIGKILL');
+  };
+  // However this ends, no browser is left running.
+  process.once('exit', kill);
 
   const port = await until('the browser starts', 30_000, () => readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim());
   const { webSocketDebuggerUrl } = await until('the browser answers', 10_000, async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as Answer);
@@ -158,6 +165,8 @@ async function startBrowser() {
           await call('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }, sessionId);
           await call('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: HOME_BAR } }, sessionId);
         },
+        /** Anything else the browser's protocol can do in this tab. */
+        raw: (method: string, params: Params = {}) => call(method, params, sessionId),
         /** Drop what the browser itself has kept, so that only the worker's copy is left. */
         forget: () => call('Network.clearBrowserCache', {}, sessionId),
         async read(expression: string): Promise<Answer> {
@@ -170,13 +179,15 @@ async function startBrowser() {
     async stop() {
       call('Browser.close').catch(() => {});
       await Promise.race([gone, sleep(5000)]);
-      if (child.exitCode === null && process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', `${child.pid}`], { windowsHide: true });
-      else if (child.exitCode === null) child.kill('SIGKILL');
-      await sleep(300);
-      try {
-        rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
-      } catch {
-        console.warn(`could not delete ${profile}`);
+      kill();
+      // Windows holds the profile a moment longer.
+      for (let tries = 0; tries < 10 && existsSync(profile); tries++) {
+        await sleep(300);
+        try {
+          rmSync(profile, { recursive: true, force: true });
+        } catch {
+          if (tries === 9) console.warn(`could not delete ${profile}`);
+        }
       }
     },
   };
