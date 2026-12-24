@@ -142,12 +142,13 @@ async function open(device: string) {
     }
   };
   const tap = async (element: string): Promise<void> => press(await spot(element));
-  /** Twice in the same place, as a hurried finger does it. */
+  /** Twice in the same place, 0.15 s apart, as a hurried finger does it: without waiting for what the first tap brings up. */
   const tapTwice = async (element: string): Promise<{ x: number; y: number }> => {
     const at = await spot(element);
+    const first = press(at);
+    await sleep(150);
     await press(at);
-    await sleep(100);
-    await press(at);
+    await first;
     return at;
   };
   const clear = async (): Promise<void> => {
