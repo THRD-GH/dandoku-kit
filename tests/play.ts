@@ -8,8 +8,8 @@
  *
  *   node ../dandoku-kit/tests/play.ts dist
  *
- * It finds out by itself which game it is, uses one browser and takes about a
- * minute. The cases:
+ * It finds out by itself which game it is, uses one browser and takes under two
+ * minutes. The cases:
  *
  *   untouched   a puzzle opened and left without an entry is not kept
  *   closed      a page that is closed still puts its time down
@@ -17,6 +17,7 @@
  *   twice       played in a second tab: the first takes it in and overwrites nothing
  *   solved      solved in a second tab: no other tab offers it, brings it back or loses the result
  *   full        no room in the browser's storage: the entries stay on the board
+ *   hurried     a second tap right after the main page has come up presses nothing there
  *
  * SIZE=1366x650 for another window. Below 1000 px wide it is a touch screen.
  * It needs Edge or Chrome; set BROWSER to use another one.
@@ -61,6 +62,13 @@ const FINISHED = `${BUTTONS}.find((b) => !b.closest('.play') && /^finished (boar
 const HAND = `[...document.querySelectorAll('.play .hand-row .pcard:not(.empty):not(.undrawn)')]`;
 const FITS = `(document.querySelector('.play .board .cell.safe') ?? document.querySelector('.play .board .cell.legal'))`;
 const CLOCK = `([...document.querySelectorAll('.play .timer, .play .timerbox, .play .clock')].find((n) => n.offsetParent)?.textContent ?? '').trim()`;
+/** The way out of a puzzle, or of the page with the results. */
+const HOME = `['main menu', 'home', 'back to the menu', 'back'].map((name) => [...document.querySelectorAll('#app button')].find((b) => b.offsetParent && (b.getAttribute('aria-label') ?? '').toLowerCase() === name)).find(Boolean)`;
+/** The same way out where it is a button with words on it, in a panel. */
+const OUT = `${BUTTONS}.find((b) => /^(main menu|menu|go home)$/i.test(b.textContent.trim()))`;
+const icon = (name: string): string => `[...document.querySelectorAll('#app button')].find((b) => b.offsetParent && b.getAttribute('aria-label') === '${name}')`;
+/** What is open over the main page or instead of it, or nothing. */
+const OPEN = `(${ON_BOARD} ? 'a puzzle' : ${PANELS}.length ? '"' + (${PANELS}.pop().querySelector('h2, h3, p')?.textContent.trim().slice(0, 30) ?? 'a panel') + '"' : ${game.start} ? '' : 'another page')`;
 /** Every unfinished game in storage. Kakuro keeps them in one table, the others one by one. */
 const KEPT = `Object.keys(localStorage).filter((k) => k.startsWith('${prefix}:v1:save')).flatMap((k) => { const v = JSON.parse(localStorage[k]); return v?.puzzle ? [v] : Object.values(v ?? {}); })`;
 const RESULTS = `Object.values(JSON.parse(localStorage['${prefix}:v1:history'] ?? '{}')).filter((r) => r.finished && (r.bestMs ?? r.bestTimeMs ?? r.bestScore)).length`;
@@ -110,9 +118,12 @@ async function open(device: string) {
   /** A digit as an answer, not as a small mark: Shift and the key with that digit on it. */
   const answer = (digit: number): Promise<void> => key(' !@#$%^&*('[digit], `Digit${digit}`, 48 + digit, 8);
   /** Near its left end: some rows have a second button on the right. */
-  const tap = async (element: string): Promise<void> => {
+  const spot = async (element: string): Promise<{ x: number; y: number }> => {
     const at = await tab.read(`(() => { const it = ${element}; if (!it) return null; it.scrollIntoView({ block: 'nearest' }); const r = it.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 30), y: r.y + r.height / 2 }; })()`);
     if (!at) throw new Error(`nothing to press: ${element.slice(0, 120)}`);
+    return at;
+  };
+  const press = async (at: { x: number; y: number }): Promise<void> => {
     if (touch) {
       await tab.raw('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
       await sleep(30);
@@ -120,6 +131,15 @@ async function open(device: string) {
     } else {
       for (const type of ['mousePressed', 'mouseReleased']) await tab.raw('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
     }
+  };
+  const tap = async (element: string): Promise<void> => press(await spot(element));
+  /** Twice in the same place, as a hurried finger does it. */
+  const tapTwice = async (element: string): Promise<{ x: number; y: number }> => {
+    const at = await spot(element);
+    await press(at);
+    await sleep(100);
+    await press(at);
+    return at;
   };
   const clear = async (): Promise<void> => {
     for (let tries = 0; tries < 6 && (await tab.read(`${PANELS}.length > 0`)); tries++) {
@@ -134,7 +154,7 @@ async function open(device: string) {
     tab.read(`(() => { const g = ${KEPT}[0]; return g ? (g.placed ?? g.values).filter((v, i) => v && !(g.puzzle.givens ?? [])[i]).length : null; })()`);
 
   return {
-    tab, key, tap, answer, entries, kept,
+    tab, key, spot, tap, tapTwice, clear, answer, entries, kept,
     results: (): Promise<number> => tab.read(RESULTS),
     /** The button on the main page that goes on with a game, in its own words, or nothing. */
     offers: (): Promise<string> => tab.read(`${RESUME}?.textContent.trim() ?? ''`),
@@ -188,7 +208,8 @@ async function open(device: string) {
       // The game stores it 0.4 s later.
       await sleep(700);
     },
-    async solve({ cell, digit }: Last): Promise<void> {
+    /** Up to the win box, and past it unless it is to stay. */
+    async solve({ cell, digit }: Last, stay = false): Promise<void> {
       if (cards) await tap(`${HAND}[0]`);
       await sleep(200);
       if (cards || !(await tab.read(`${CELLS}[${cell}].matches('.sel, .selected')`))) await tap(`${CELLS}[${cell}]`);
@@ -197,6 +218,7 @@ async function open(device: string) {
       await until('the win box', 9000, () => tab.read(`Boolean(${WIN_BOX})`));
       // It takes no Escape in its first 0.4 s.
       await sleep(700);
+      if (stay) return;
       await key('Escape', 'Escape', 27);
       await until('the win box closes', 3000, () => tab.read(`!${WIN_BOX}`));
     },
@@ -399,6 +421,66 @@ const cases: Record<string, () => Promise<void>> = {
     await a.leave();
     const end = await settles(a.kept, 4);
     say(shown === 3 && end === 4, `one entry stored, then two without room: ${shown} on the board when shown again; with room again and one more, ${end} stored (should be 3 and 4)`);
+  },
+
+  async hurried() {
+    const a = await open(await browser.player());
+    const last = await nearlySolved(a);
+    const theme = (): Promise<string> => a.tab.read(`document.documentElement.dataset.theme ?? ''`);
+    /** Out by the button in the puzzle, or by the menu in the game that has none. The last tap of the way is made by `how`. */
+    const out = async (how: (element: string) => Promise<unknown>): Promise<void> => {
+      if (!(await a.tab.read(`Boolean(${HOME})`))) await a.tap(icon('Menu'));
+      else {
+        await how(HOME);
+        await sleep(600);
+        // One game asks first.
+        if (!(await a.tab.read(`${ON_BOARD} && Boolean(${OUT})`))) return;
+      }
+      await sleep(600);
+      await how(OUT);
+    };
+    const twice = async (way: string, go: () => Promise<unknown>): Promise<void> => {
+      const was = await theme();
+      await go();
+      await sleep(900);
+      const open = await a.tab.read(OPEN);
+      const toggled = (await theme()) !== was;
+      say(open === '' && !toggled, `${way}, tapped twice: ${open || (toggled ? 'day and night changed' : 'the main page')}`);
+      if (open !== '' || toggled) await a.go();
+    };
+
+    await a.resume();
+    await twice('the way out of a puzzle', () => out(a.tapTwice));
+    await a.resume();
+    await a.solve(last, true);
+    await twice('the way out in the win box', () => a.tapTwice(OUT));
+    if (await a.offersFinished()) {
+      await a.tap(FINISHED);
+      await sleep(600);
+      await twice('the way out of the finished board', () => out(a.tapTwice));
+    } else say(false, 'the finished board is gone after that');
+    await a.tap(icon('Stats'));
+    await sleep(700);
+    // In one game it is a panel over the main page.
+    if (await a.tab.read(`!${PANELS}.length`)) await twice('the way out of Stats', () => a.tapTwice(HOME));
+    else await a.clear();
+
+    // What it must not cost: any other press, however quick.
+    await a.tap(icon('Settings'));
+    await sleep(500);
+    const answers = await a.tab.read(OPEN);
+    await a.clear();
+    await a.start();
+    let at = { x: 0, y: 0 };
+    await out(async (element) => {
+      at = await a.spot(element);
+      await a.tap(element);
+    });
+    const far = `[${icon('Settings')}, ${game.start}].find((b) => { const r = b?.getBoundingClientRect(); return r && Math.hypot(r.x + Math.min(r.width / 2, 30) - ${at.x}, r.y + r.height / 2 - ${at.y}) > 80; })`;
+    await a.tap(far);
+    await sleep(700);
+    const quick = await a.tab.read(OPEN);
+    say(answers !== '' && quick !== '', `Settings a moment later: ${answers || 'NO ANSWER'}; another button straight after the way out: ${quick || 'NO ANSWER'}`);
   },
 };
 

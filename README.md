@@ -104,7 +104,7 @@ open twice. In the game's own folder, after a build:
 node ../dandoku-kit/tests/play.ts dist
 ```
 
-It finds out by itself which game it is, uses one browser and takes about a minute:
+It finds out by itself which game it is, uses one browser and takes under two minutes:
 
 | Case | What has to hold |
 |---|---|
@@ -114,6 +114,7 @@ It finds out by itself which game it is, uses one browser and takes about a minu
 | `twice` | Played on in a second tab: the first takes it in and overwrites nothing. |
 | `solved` | Solved in a second tab: no other tab offers it, brings it back or loses the result. |
 | `full` | No room in the browser's storage: the entries stay on the board. |
+| `hurried` | A second tap in the same place, right after the main page has come up, presses nothing there. Any other press answers at once. |
 
 `play.ts dist twice,full` tries only those two, and `SIZE=1366x650` uses another
 window. The game's agent runs it once on the last commit, before saying it is done. If a
