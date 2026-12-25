@@ -11,7 +11,7 @@
  * It finds out by itself which game it is, uses one browser and takes about two
  * minutes. The cases:
  *
- *   untouched   a puzzle opened and left without an entry is not kept
+ *   untouched   both pages keep to the window, and a puzzle opened and left without an entry is not kept
  *   closed      a page that is closed still puts its time down
  *   finished    the finished board can be looked at again until another puzzle is started
  *   twice       played in a second tab: the first takes it in and overwrites nothing
@@ -127,9 +127,12 @@ async function open(device: string) {
   };
   /** A digit as an answer, not as a small mark: Shift and the key with that digit on it. */
   const answer = (digit: number): Promise<void> => key(' !@#$%^&*('[digit], `Digit${digit}`, 48 + digit, 8);
-  /** Near its left end: some rows have a second button on the right. */
+  /**
+   * Near its left end: some rows have a second button on the right. A page wider than
+   * its window can slide, and a finger lands on what is seen there.
+   */
   const spot = async (element: string): Promise<{ x: number; y: number }> => {
-    const at = await tab.read(`(() => { const it = ${element}; if (!it) return null; it.scrollIntoView({ block: 'nearest' }); const r = it.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 30), y: r.y + r.height / 2 }; })()`);
+    const at = await tab.read(`(() => { const it = ${element}; if (!it) return null; it.scrollIntoView({ block: 'nearest' }); const r = it.getBoundingClientRect(); const seen = visualViewport; return { x: r.x + Math.min(r.width / 2, 30) - seen.offsetLeft, y: r.y + r.height / 2 - seen.offsetTop }; })()`);
     if (!at) throw new Error(`nothing to press: ${element.slice(0, 120)}`);
     return at;
   };
@@ -169,6 +172,13 @@ async function open(device: string) {
   return {
     tab, key, spot, press, tap, tapTwice, clear, answer, entries, kept, settle,
     results: (): Promise<number> => tab.read(RESULTS),
+    /** How wide the page is, with the first things that stick out if it does not keep to the window. */
+    wide: (): Promise<{ page: number; out: string }> =>
+      tab.read(`(() => {
+        const page = document.documentElement.scrollWidth;
+        const out = page > ${width} ? [...document.querySelectorAll('button, p, h1, h2, input, canvas, svg')].filter((it) => it.getBoundingClientRect().right > ${width} + 0.5) : [];
+        return { page, out: out.slice(0, 3).map((it) => it.textContent.trim().slice(0, 20) || it.getAttribute('class')).join(', ') };
+      })()`),
     /** The button on the main page that goes on with a game, in its own words, or nothing. */
     offers: (): Promise<string> => tab.read(`${RESUME}?.textContent.trim() ?? ''`),
     offersFinished: (): Promise<boolean> => tab.read(`Boolean(${FINISHED})`),
@@ -298,7 +308,12 @@ const cases: Record<string, () => Promise<void>> = {
   async untouched() {
     const a = await open(await browser.player());
     await a.go();
+    const main = await a.wide();
     await a.start();
+    const puzzle = await a.wide();
+    // Letters are wider on some devices, and on GitHub: words have to give way, not the page.
+    const out = [main.out, puzzle.out].filter(Boolean).join(', ');
+    say(main.page <= width && puzzle.page <= width, `in a window ${width} px wide: main page ${main.page}, puzzle ${puzzle.page}${out && `, sticks out: ${out}`}`);
     await a.leave();
     await sleep(700);
     const kept = await a.kept();
