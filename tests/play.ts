@@ -90,9 +90,9 @@ const host = await startHost();
 host.root = folder;
 const browser = await startBrowser();
 
-/** The value once it is the one expected, or whatever it still is after four seconds. Another tab may hear of a change late. */
+/** The value once it is the one expected, or whatever it still is after eight seconds. Another tab may hear of a change late. */
 async function settles<T>(read: () => Promise<T>, want: T): Promise<T> {
-  const end = Date.now() + 4000;
+  const end = Date.now() + 8000;
   let value = await read();
   while (value !== want && Date.now() < end) {
     await sleep(100);
@@ -312,14 +312,16 @@ const cases: Record<string, () => Promise<void>> = {
     await a.go();
     await a.start();
     await a.enter();
-    const time = (): Promise<number> => b.tab.read(`${KEPT}[0].elapsedMs`);
     const b = await open(device);
+    const time = (): Promise<number> => b.tab.read(`${KEPT}[0].elapsedMs`);
     await a.comeBack();
     const before = await time();
     await sleep(4000);
     await a.tab.go('about:blank');
-    await sleep(1000);
-    const seconds = ((await time()) - before) / 1000;
+    const more = async (): Promise<number> => ((await time()) - before) / 1000;
+    // What a page stores on its way out can reach the other one seconds later.
+    await until('', 8000, async () => (await more()) > 2.5).catch(() => {});
+    const seconds = await more();
     // The clock may tick once a second, so the last one can be missing.
     say(seconds > 2.5 && seconds < 8, `closed 4 s after the last entry: ${seconds.toFixed(1)} s more on the stored clock`);
   },
