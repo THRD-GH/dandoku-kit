@@ -103,9 +103,22 @@ type Params = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Answer = any;
 
+/** A run that is ended from outside cannot tidy up, and leaves 16 MB behind. The next one a day later does it. */
+function clearLeftovers(): void {
+  for (const name of readdirSync(tmpdir()).filter((name) => name.startsWith('dandoku-kit-'))) {
+    const path = join(tmpdir(), name);
+    try {
+      if (Date.now() - statSync(path).mtimeMs > 86_400_000) rmSync(path, { recursive: true, force: true });
+    } catch {
+      // Still in use, or gone already.
+    }
+  }
+}
+
 export async function startBrowser() {
   const exe = BROWSERS.find((path) => path && existsSync(path));
   if (!exe) throw new Error('no browser found: set BROWSER to the path of Edge or Chrome');
+  clearLeftovers();
   const profile = mkdtempSync(join(tmpdir(), 'dandoku-kit-browser-'));
   const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
     '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', 'about:blank'];
