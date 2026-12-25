@@ -1,0 +1,72 @@
+name: Test a game
+
+# The tests of one game, called from that game's own repo by a file that says no more
+# than this:
+#
+#   name: Test
+#   on:
+#     push:
+#       branches: [main]
+#     pull_request:
+#   permissions:
+#     contents: read
+#   jobs:
+#     game:
+#       uses: THRD-GH/dandoku-kit/.github/workflows/game.yml@main
+#
+# dandoku.com looks at the result before it takes a new commit of the game.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # As dandoku.com builds it, with the same Node. The build starts with the check of
+  # the kit's files and goes over the types.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test --if-present
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 3
+
+  # What all the games promise, played in Chrome on a phone, a small phone and a
+  # laptop. The script comes from the version of the kit that the game is on.
+  play:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [390x844, 320x568, 1366x650]
+    steps:
+      - uses: actions/checkout@v7
+      - id: lock
+        run: echo "commit=$(jq -r .commit kit.lock.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: THRD-GH/dandoku-kit
+          ref: ${{ steps.lock.outputs.commit }}
+          path: kit
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: node kit/tests/play.ts dist
+        env:
+          SIZE: ${{ matrix.size }}

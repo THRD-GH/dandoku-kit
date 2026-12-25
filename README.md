@@ -11,9 +11,15 @@ game until that game takes a newer one.
 | `build/service-worker.ts` | Writes `dist/sw.js` after a build, so that the game opens without a connection. |
 | `build/stamp.ts` | The commit and time a game shows as its build. |
 | `build/kit.ts` | Takes a version of the kit into a game, and checks the copy that is there. |
+| `build/page.ts`, `web/page.ts` | The head of the page: its colours before anything is drawn, the card for a shared link, and what is said if the game does not start. |
+| `web/making.ts` | Has puzzles made in a worker, and stops when nobody waits for one any more. |
+| `web/stored.ts` | Reads and writes what is stored, and backups. Says so when there is no room. |
+| `web/days.ts` | The days on which a puzzle was solved, and the streak. Needs `web/stored.ts`. |
+| `web/hint.ts` | Finds the cell the board settles with the least work, and the first step towards it. |
+| `web/keep-clear.ts` | Finds a place for a panel beside the cells it speaks of. |
 | `web/updates.ts`, `web/updates.css` | Start the worker, say when a new version is ready, and let a player ask for one. |
 | `web/dom.ts` | Helpers for building pages by hand, and for writing times, dates and counts. |
-| `web/wakelock.ts` | Keeps the screen on while a puzzle is open. |
+| `web/wakelock.ts` | Keeps the screen on while a puzzle is open, up to ten minutes after the last touch. |
 | `web/backgrounds.ts` | The six background patterns, and the player's own photo. |
 | `web/fireworks.ts` | Fireworks above a dojo, for a solved puzzle. |
 
@@ -25,13 +31,14 @@ Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 In the game's own folder:
 
 ```
-node tools/kit/kit.ts take v3
+node tools/kit/kit.ts take v4
 ```
 
 This replaces the game's kit files, updates `kit.lock.json` and says which files
 changed. Look in [CHANGES.md](CHANGES.md) for anything else to do, then build,
 test and commit as usual. To start using another file, name it as well:
-`take v3 web/dom.ts`.
+`take v4 web/dom.ts`. A folder with a checkout of the kit works as well, to try a
+version before it is on GitHub: `take ../dandoku-kit`.
 
 Every build starts with `node tools/kit/kit.ts check`. It needs no connection,
 and it stops the build if a kit file in the game is not as it was released.
@@ -41,10 +48,10 @@ and it stops the build if a kit file in the game is not as it was released.
 A game without the kit runs the same command from a checkout of this repo:
 
 ```
-node ../dandoku-kit/build/kit.ts take v3 build/service-worker.ts build/stamp.ts
+node ../dandoku-kit/build/kit.ts take v4 build/service-worker.ts build/stamp.ts build/page.ts
 ```
 
-Then it needs three small edits.
+Then it needs a few small edits.
 
 `tools/build-sw.ts`, in full. The prefix is the one the game's saves use, and no
 two games may share one:
@@ -55,14 +62,24 @@ import { writeServiceWorker } from './kit/service-worker.ts';
 writeServiceWorker({ prefix: 'sv' });
 ```
 
-`vite.config.ts`, for `__BUILD_COMMIT__` and `__BUILD_TIME__`:
+`vite.config.ts`, for `__BUILD_COMMIT__` and `__BUILD_TIME__` and for the head of the
+page. `slug` is the game's folder on dandoku.com, and `app` what its backups say they
+are from:
 
 ```ts
 import { defineConfig } from 'vite';
+import { page } from './tools/kit/page.ts';
 import { buildStamp } from './tools/kit/stamp.ts';
 
-export default defineConfig({ base: './', define: buildStamp() });
+export default defineConfig({
+  base: './',
+  define: buildStamp(),
+  plugins: [page({ slug: 'sudoku', prefix: 'sv', app: 'sudoku-variants' })],
+});
 ```
+
+`index.html` needs a title, a description, a `theme-color`, and the theme a new player
+gets: `<html lang="en" data-theme="day">`.
 
 `package.json`, with the check first:
 
@@ -72,7 +89,7 @@ export default defineConfig({ base: './', define: buildStamp() });
 
 ### The files for the browser
 
-Most are imported from `src/kit/` as they are. Two need something from the game.
+They are imported from `src/kit/`. Some need something from the game.
 
 The notice of a new version needs its stylesheet, imported before the game's own
 so that the game can change it, and the classes of its two buttons:
@@ -95,6 +112,63 @@ export { BACKGROUNDS } from '../kit/backgrounds.ts';
 export const { customPhoto, forgetPhoto, keepPhoto, applyBackground } = backgroundsWith('sv:v1:background');
 ```
 
+The page has to know when the theme changes, so that it opens in the same colours the
+next time, and whether the game has started. If it has not, the player is told:
+
+```ts
+import { showTheme, start } from './kit/page.ts';
+
+showTheme(settings.theme, THEME_COLOUR[settings.theme]);
+start(() => new App(root));
+```
+
+The picture for a shared link belongs to the site, which has to have it before the game
+does: `https://dandoku.com/link-cards/sudoku.jpg`, 1200 by 630.
+
+Puzzles need a way to be made, named, found and kept. Vite looks for the worker in the
+game's own code, so that line has to stand there:
+
+```ts
+import { makingWith } from '../kit/making.ts';
+
+export const { getPuzzle, prepare, callOff } = makingWith({
+  start: () => new Worker(new URL('../worker/generate.worker.ts', import.meta.url), { type: 'module' }),
+  name: formatPuzzleId,
+  find: cachedPuzzle,
+  keep: cachePuzzle,
+  make: (id: PuzzleId) => generatePuzzle(id.variants, id.level, id.number),
+});
+```
+
+The worker's file, apart from its imports:
+
+```ts
+answerWith((id: PuzzleId) => generatePuzzle(id.variants, id.level, id.number));
+```
+
+`getPuzzle` is for a player who is waiting, and gives null if it was called off with
+`callOff()`. `prepare` is for the puzzle that comes next.
+
+The streak needs its key, and the times the history knows of. `loadDays()` belongs in
+the backup:
+
+```ts
+export const { loadDays, rememberDay, streak, replaceDays, addDays } = daysWith('sv:v1:days', () =>
+  Object.values(loadHistory()).flatMap(({ finished, bestAt }) => (finished && bestAt ? [bestAt] : [])),
+);
+```
+
+A hint needs the board and its shape. Rules of the game's own stand between the tools of
+the kit, where a player would come to think of them:
+
+```ts
+const hint = findHint(board, geometry, { tools: [cages, 'locked', innies, 'naked 2', 'hidden 2'] });
+```
+
+`hint.first` can always be seen on the board as it is, and is the one to explain. With
+`hint.steps` at 1 it is the whole reason. Without a hint the board needs more than these
+techniques, and the game has to say that and give the answer.
+
 ## Trying a game
 
 One script for what all four games promise about a puzzle that is left, solved, or
@@ -104,7 +178,7 @@ open twice. In the game's own folder, after a build:
 node ../dandoku-kit/tests/play.ts dist
 ```
 
-It finds out by itself which game it is, uses one browser and takes under two minutes:
+It finds out by itself which game it is, uses one browser and takes about two minutes:
 
 | Case | What has to hold |
 |---|---|
@@ -115,10 +189,15 @@ It finds out by itself which game it is, uses one browser and takes under two mi
 | `solved` | Solved in a second tab: no other tab offers it, brings it back or loses the result. |
 | `full` | No room in the browser's storage: the entries stay on the board. |
 | `hurried` | A second tap in the same place, right after a page has come up or a panel was closed with its own button, does nothing. Any other press answers at once, and so does the second of two taps beside a panel. |
+| `opens` | The page opens in the colours it had last. If the game does not start it says so, and the copy of the games it saves can be brought back. |
 
 `play.ts dist twice,full` tries only those two, and `SIZE=1366x650` uses another
 window. The game's agent runs it once on the last commit, before saying it is done. If a
 new promise is made for all four games, it gets a case here instead of a script in each.
+
+On GitHub, [game.yml](.github/workflows/game.yml) does the same after every push to a
+game, in three sizes of window, together with the game's own tests. The few lines a game
+needs for it are at the top of that file.
 
 ## Changing the kit
 
@@ -144,7 +223,8 @@ file of its own, outside the kit folders.
 
 A kit file:
 
-- imports nothing from a game, and no packages
+- imports nothing from a game, and no packages. Another kit file is allowed if the
+  table above says so
 - has no storage keys: the game passes them in
 - has no words for players that would not be the same in every game
 - has nothing to do with making puzzles, because the puzzle behind a number must

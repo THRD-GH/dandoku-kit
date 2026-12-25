@@ -8,7 +8,7 @@
  *
  *   node ../dandoku-kit/tests/play.ts dist
  *
- * It finds out by itself which game it is, uses one browser and takes under two
+ * It finds out by itself which game it is, uses one browser and takes about two
  * minutes. The cases:
  *
  *   untouched   a puzzle opened and left without an entry is not kept
@@ -18,11 +18,12 @@
  *   solved      solved in a second tab: no other tab offers it, brings it back or loses the result
  *   full        no room in the browser's storage: the entries stay on the board
  *   hurried     a second tap in the same place, after a page has come up or a panel was closed, does nothing
+ *   opens       in the colours it had last. If it does not start it says so, and gives the player a copy of the games
  *
  * SIZE=1366x650 for another window. Below 1000 px wide it is a touch screen.
  * It needs Edge or Chrome; set BROWSER to use another one.
  */
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sleep, startBrowser, startHost, until } from './browser.ts';
@@ -35,7 +36,7 @@ const GAMES: Record<string, { slug: string; start: string }> = {
   kk: { slug: 'kakuro', start: `document.querySelector('.level-play')` },
 };
 /** Longer than any run takes. After it the browser is closed, whatever it is doing. */
-const LIMIT = 170_000;
+const LIMIT = 300_000;
 
 const dist = resolve(process.argv[2] ?? 'dist');
 if (!existsSync(join(dist, 'sw.js'))) throw new Error(`No built game in ${dist}. Usage: play.ts <the game's dist folder> [case,case]`);
@@ -134,9 +135,11 @@ async function open(device: string) {
   };
   const press = async (at: { x: number; y: number }): Promise<void> => {
     if (touch) {
-      await tab.raw('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      // The finger comes up by the clock, not when the page has answered: a page that
+      // is busy would hold it down, into the next tap.
+      const down = tab.raw('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
       await sleep(30);
-      await tab.raw('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await Promise.all([down, tab.raw('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })]);
     } else {
       for (const type of ['mousePressed', 'mouseReleased']) await tab.raw('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
     }
@@ -543,6 +546,72 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(700);
     const quick = await a.tab.read(OPEN);
     say(answers !== '' && quick !== '', `Settings a moment later: ${answers || 'NO ANSWER'}; another button straight after the way out: ${quick || 'NO ANSWER'}`);
+  },
+
+  async opens() {
+    const a = await open(await browser.player());
+    await a.go();
+    await a.start();
+    await a.enter();
+    await a.leave();
+    await a.tap(icon('Switch to night'));
+    await sleep(600);
+    const colours = (): Promise<string> => a.tab.read(`[document.documentElement.dataset.theme, document.querySelector('meta[name="theme-color"]').content, getComputedStyle(document.body).backgroundColor].join(', ')`);
+    const night = await colours();
+
+    // From here on, every file comes from the host and not from the device.
+    await a.tab.raw('Network.setBypassServiceWorker', { bypass: true });
+    await a.tab.raw('Network.setCacheDisabled', { cacheDisabled: true });
+    const page = readFileSync(join(folder, game.slug, 'index.html'), 'utf8');
+    const program = join(folder, game.slug, /<script type="module"[^>]* src="\.\/([^"]+)"/.exec(page)?.[1] ?? '');
+    const whole = readFileSync(program);
+    const button = (words: string): string => `[...document.querySelectorAll('.rescue button')].find((b) => b.textContent.startsWith('${words}'))`;
+    const rescued = async (): Promise<string> => {
+      await a.tab.go('about:blank');
+      await a.tab.go(`${host.url}${game.slug}/`);
+      return until('', 4000, () => a.tab.read(`document.querySelector('.rescue')?.innerText`)).catch(() => '');
+    };
+    try {
+      rmSync(program);
+      const lost = await rescued();
+      const early = await colours();
+      say(early === night, `before the game is there, the page has ${early === night ? 'its' : `${early} instead of ${night} for`} colours`);
+      const choices = await a.tab.read(`document.querySelectorAll('.rescue button').length`);
+      say(/files did not arrive/.test(lost) && choices === 1, `its program does not arrive: ${lost ? `"${lost.split('\n')[0]}", ${choices} button` : 'NOTHING IS SAID'}`);
+
+      writeFileSync(program, `throw new Error('broken on purpose');`);
+      const broken = await rescued();
+      say(/broken on purpose/.test(broken), `its program breaks down: ${broken ? `"${broken.split('\n')[0]}", with the reason` : 'NOTHING IS SAID'}`);
+      await a.tab.read(`(() => { const make = URL.createObjectURL; URL.createObjectURL = (blob) => { window.copied = blob.text(); return make.call(URL, blob); }; window.confirm = () => true; })()`);
+      await a.tap(button('Save a copy'));
+      const copy: string = await a.tab.read('window.copied');
+      await a.tap(button('Clear unfinished'));
+      await sleep(1000);
+      const left = await a.kept();
+      writeFileSync(program, whole);
+      await a.tap(button('Try again'));
+      await until('the main page after all', 9000, () => a.tab.read(`Boolean(${game.start}) && !document.querySelector('.rescue')`));
+      await a.clear();
+      say(left === null && (await a.offers()) === '' && (await colours()) === night, `without the unfinished game it starts again: ${(await a.offers()) || 'no game offered'}, settings ${(await colours()) === night ? 'kept' : 'LOST'}`);
+
+      // The copy, back in by the game's own Import.
+      await a.tab.read(`(() => { HTMLInputElement.prototype.click = function () { const box = new DataTransfer(); box.items.add(new File([${JSON.stringify(copy)}], 'backup.json', { type: 'application/json' })); this.files = box.files; this.dispatchEvent(new Event('change')); }; })()`);
+      await a.tap(icon('Settings'));
+      await sleep(600);
+      await a.tab.read(`(() => { ${BUTTONS}.find((b) => b.textContent.trim() === 'Game')?.click(); })()`);
+      await sleep(300);
+      for (const words of ['Import data', 'Choose file']) {
+        const it = `${BUTTONS}.find((b) => b.textContent.trim() === '${words}')`;
+        // Clear of the bar at the foot of the panel.
+        await a.tab.read(`${it}?.scrollIntoView({ block: 'center' })`);
+        await a.tap(it);
+        await sleep(700);
+      }
+      const back = await settles(a.kept, 1);
+      say(back === 1, `the copy, taken back with Import: ${back === 1 ? 'the game is there again' : 'THE GAME IS NOT THERE'}`);
+    } finally {
+      writeFileSync(program, whole);
+    }
   },
 };
 

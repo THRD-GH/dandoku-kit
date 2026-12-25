@@ -4,6 +4,8 @@
  *   node tools/kit/kit.ts check                  every build starts with this
  *   node tools/kit/kit.ts take v2                move to another version
  *   node tools/kit/kit.ts take v2 web/dom.ts     the same, and start using another file
+ *   node tools/kit/kit.ts take ../dandoku-kit    the newest one in a folder on this
+ *                                                machine, before it is on GitHub
  *
  * Run it in the game's own folder. kit.lock.json names the version and lists
  * every kit file the game holds, each with a hash. The check compares them and
@@ -90,14 +92,28 @@ export function take(kit: string, game: string, version: string, commit: string,
   return names.filter((name) => files[name] !== before[name]).map(placeOf);
 }
 
+const gitIn = (folder: string, ...args: string[]): string =>
+  execFileSync('git', args, { cwd: folder, encoding: 'utf8' }).trim();
+
+/** The newest version in a checkout of the kit. Its tag comes later, from GitHub. */
+export function versionIn(kit: string): string {
+  if (gitIn(kit, 'status', '--porcelain') !== '') throw new Error(`${kit} has changes that are not committed`);
+  const newest = /^## (.+)$/m.exec(text(join(kit, 'CHANGES.md')))?.[1] ?? '';
+  if (!/^v\d+$/.test(newest)) throw new Error(`the newest heading in ${kit}/CHANGES.md is "${newest}" and not a version`);
+  return newest;
+}
+
+function takeFrom(kit: string, version: string, others: string[]): void {
+  const changed = take(kit, '.', version, gitIn(kit, 'rev-parse', 'HEAD'), others);
+  console.log(`kit ${version}: ${changed.length === 0 ? 'nothing new' : changed.join(', ')}`);
+}
+
 function takeRelease(version: string, others: string[]): void {
   const kit = mkdtempSync(join(tmpdir(), 'dandoku-kit-'));
   try {
     const quiet = ['-c', 'advice.detachedHead=false'];
     execFileSync('git', [...quiet, 'clone', '--quiet', '--depth', '1', '--branch', version, REPO, kit], { stdio: 'inherit' });
-    const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: kit, encoding: 'utf8' }).trim();
-    const changed = take(kit, '.', version, commit, others);
-    console.log(`kit ${version}: ${changed.length === 0 ? 'nothing new' : changed.join(', ')}`);
+    takeFrom(kit, version, others);
     console.log(`What changed, and anything to do for it: ${REPO}/blob/main/CHANGES.md`);
   } finally {
     rmSync(kit, { recursive: true, force: true, maxRetries: 5 });
@@ -107,6 +123,8 @@ function takeRelease(version: string, others: string[]): void {
 function main([command, version = '', ...others]: string[]): void {
   if (command === 'take' && /^v\d+$/.test(version)) {
     takeRelease(version, others);
+  } else if (command === 'take' && existsSync(join(version, 'CHANGES.md'))) {
+    takeFrom(version, versionIn(version), others);
   } else if (command === 'check' && version === '') {
     const wrong = check('.');
     if (wrong.length > 0) {
@@ -117,7 +135,7 @@ function main([command, version = '', ...others]: string[]): void {
     }
     console.log(`kit ${readLock('.').version}: as released`);
   } else {
-    throw new Error('Usage: kit.ts check\n       kit.ts take <version> [more files]     such as: take v2 web/dom.ts');
+    throw new Error('Usage: kit.ts check\n       kit.ts take <version or folder> [more files]     such as: take v2 web/dom.ts');
   }
 }
 

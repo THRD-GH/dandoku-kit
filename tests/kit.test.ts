@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,6 +49,30 @@ test('the next version replaces what is here and says what changed', () => {
   assert.equal(readFileSync(join(path, 'tools/kit/stamp.ts'), 'utf8'), '// newer\n');
   assert.equal(lockOf(path).version, 'v2');
   assert.deepEqual(check(path), []);
+});
+
+test('a version can come from a folder, before it is on GitHub', () => {
+  const path = game();
+  const kit = nextKit();
+  const save = (changes: string): void => {
+    writeFileSync(join(kit, 'CHANGES.md'), changes);
+    const me = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid' };
+    for (const args of [['init', '--quiet'], ['add', '--all'], ['commit', '--quiet', '--message', 'Test']]) {
+      execFileSync('git', args, { cwd: kit, env: { ...process.env, ...me }, stdio: 'ignore' });
+    }
+  };
+  save('# Changes\n\n## v8\n\n## v7\n');
+  assert.match(run(path, 'take', kit).stdout, /^kit v8: tools\/kit\/stamp\.ts$/m);
+  const lock = lockOf(path);
+  assert.equal(lock.version, 'v8');
+  assert.match(lock.commit, /^[0-9a-f]{40}$/);
+  assert.deepEqual(check(path), []);
+
+  writeFileSync(join(kit, 'build/stamp.ts'), '// in the middle of something\n');
+  assert.match(run(path, 'take', kit).stderr, /not committed/);
+  save('# Changes\n\n## Next\n\n## v8\n');
+  assert.match(run(path, 'take', kit).stderr, /"Next" and not a version/);
+  assert.equal(readFileSync(join(path, 'tools/kit/stamp.ts'), 'utf8'), '// newer\n');
 });
 
 test('a changed, missing or extra file is noticed, and line endings are not', () => {

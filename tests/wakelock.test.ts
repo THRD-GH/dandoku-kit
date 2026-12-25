@@ -39,7 +39,7 @@ Object.defineProperty(globalThis, 'document', { value: page });
 Object.defineProperty(globalThis, 'navigator', { value: { wakeLock }, configurable: true });
 const { keepScreenAwake } = await import('../web/wakelock.ts');
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 const answer = async (how: 'grant' | 'refuse' = 'grant'): Promise<void> => {
   const next = waiting.shift();
   assert.ok(next, 'nothing was asked for');
@@ -55,6 +55,9 @@ test.beforeEach(async () => {
   locks = [];
   page.hidden = false;
 });
+
+// Or its ten minutes would keep the tests waiting.
+test.after(() => keepScreenAwake(false));
 
 test('the lock is held while a puzzle is open, and let go when it closes', async () => {
   keepScreenAwake(true);
@@ -132,4 +135,46 @@ test('a refusal is asked about once more if the player came back meanwhile, and 
   await answer('refuse');
   await answer();
   assert.equal(held(), 1);
+});
+
+test('ten minutes without a touch let it go, and the next touch or key brings it back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const minutes = (n: number): void => t.mock.timers.tick(n * 60_000);
+  keepScreenAwake(true);
+  await answer();
+  for (const sign of ['pointerdown', 'keydown']) {
+    minutes(9);
+    page.dispatchEvent(new Event(sign));
+    minutes(9);
+    assert.equal(held(), 1, 'counted from the last touch');
+    minutes(1);
+    assert.equal(held(), 0);
+    assert.equal(waiting.length, 0);
+    page.dispatchEvent(new Event(sign));
+    await answer();
+    assert.equal(held(), 1);
+  }
+
+  // The screen went dark meanwhile. Coming back is a sign of life too.
+  minutes(10);
+  turn(true);
+  turn(false);
+  await answer();
+  assert.equal(held(), 1);
+  keepScreenAwake(false);
+});
+
+test('a lock that arrives when nobody has been there for ten minutes is let go', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  keepScreenAwake(true);
+  t.mock.timers.tick(10 * 60_000);
+  await answer();
+  assert.equal(held(), 0);
+  keepScreenAwake(true);
+  assert.equal(waiting.length, 0, 'asking again is not a touch');
+  keepScreenAwake(false);
+  keepScreenAwake(true);
+  await answer();
+  assert.equal(held(), 1, 'the next puzzle starts afresh');
+  keepScreenAwake(false);
 });

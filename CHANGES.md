@@ -3,6 +3,63 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v4
+
+Seven things the games had each written for themselves, or did not have yet:
+
+- `web/making.ts`: puzzles are made in a worker, and one that was called off stops
+  being made. In Sudoku Variants the next puzzle came 18 seconds after a cancelled one.
+  Now it is there at once.
+- `build/page.ts` and `web/page.ts`: the head of the page. It opens in the colours the
+  player had last. A link to the game has a title and a picture. A game that does not
+  start says so, saves a copy of the player's games and offers a way out.
+- `web/hint.ts`: the cell the board settles with the least work, and the first step on
+  the way, which can be seen on the board as it is. A game can add rules of its own,
+  such as cage totals, and say which digits it would like first.
+- `web/stored.ts`: reads and writes what is stored, says so when there is no room, asks
+  the browser to keep it, and saves and opens backups.
+- `web/days.ts`: the days on which a puzzle was solved, and the streak.
+- `web/keep-clear.ts`: finds a place for a panel where it does not cover the cells it
+  speaks of.
+- `web/wakelock.ts`: the screen may go dark after ten minutes without a touch or a key.
+
+Beside the files:
+
+- `tests/play.ts` has a new case, `opens`, for the page around the game. It also no
+  longer breaks off when the computer is busy.
+- `.github/workflows/game.yml` runs a game's tests on GitHub.
+- `kit.ts take` accepts a folder with a checkout of the kit, to try a version before
+  it is on GitHub.
+
+What a game has to do:
+
+1. Take the files. Solduku leaves out `days.ts` and `keep-clear.ts`, and Kakuro
+   `hint.ts`.
+
+   ```
+   node tools/kit/kit.ts take v4 build/page.ts web/page.ts web/making.ts web/stored.ts web/days.ts web/keep-clear.ts web/hint.ts
+   ```
+
+2. The page, as the README shows: `data-theme` in `index.html`, the plugin in
+   `vite.config.ts`, `showTheme` in `applyTheme()`, and `start` around the line that
+   builds the game. Kakuro deletes its own page for a game that does not start.
+3. Puzzles: reduce `src/game/generate.ts` and the worker's file to the lines in the
+   README. Call `callOff()` when the waiting page is closed; `getPuzzle` then gives
+   null. `prepare` takes the place of `prefetch`.
+4. What is stored: use `read` and `write` from the kit. Call `whenNotStored` and
+   `askToKeep` once at the start. Export with `saveFile` and import with `openBackup`,
+   with the game's own checks inside. If one saved game in a backup is damaged, leave
+   it out and take the rest: the copy a player saves from a game that does not start
+   may well have one.
+5. The streak: Killer deletes its own code for it. Sudoku Variants and Kakuro use this
+   one, with the days in their backups. A puzzle that is put back keeps its day.
+6. Hints: Sudoku Variants and Solduku delete their own `hint.ts`. Solduku passes the
+   cells with jokers as `taken` and the hand as `first`, and needs words for a quad,
+   a swordfish and a jellyfish. Killer adds its cages as rules.
+7. Delete the game's own `keep-clear.ts`.
+8. Give the game an `npm test` if it has none, and add `.github/workflows/test.yml` with
+   the lines at the top of the kit's `game.yml`. Kakuro deletes its `ci.yml`.
+
 ## v3
 
 The notice of a new version, after Solduku tried it on phone sizes:

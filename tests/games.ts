@@ -4,11 +4,14 @@
  *   node tests/games.ts [list.json]
  *
  * Every game on dandoku.com that uses the kit is cloned and built as it is,
- * then given this kit and built twice more. Those two builds must be the same,
- * byte for byte, and the game's own tests must pass. The games are then opened
- * in a real browser, all on one address, with this kit arriving as an update.
- * Games with the kit's notice of a new version are built once more with a small
- * change, to see that it comes up when it should and not otherwise.
+ * then given this kit and built twice more. It gets every file for the browser,
+ * used or not, so that the game's type check goes over all of them. The two
+ * builds must be the same, byte for byte, and the game's own tests must pass.
+ *
+ * The games are then opened in a real browser, all on one address, with this kit
+ * arriving as an update. Games with the kit's notice of a new version are built
+ * once more with a small change, to see that it comes up when it should and not
+ * otherwise.
  *
  * The list has the form of the site's own games.json. In a list of your own,
  * "repo" can be a folder on this machine, to try a change before it is pushed.
@@ -23,6 +26,7 @@ import { tryInBrowser } from './browser.ts';
 
 const KIT = fileURLToPath(new URL('..', import.meta.url));
 const WORK = join(KIT, '.work');
+const FOR_THE_BROWSER = readdirSync(join(KIT, 'web')).map((file) => `web/${file}`);
 const LIST = 'https://raw.githubusercontent.com/THRD-GH/DanDoku/main/games.json';
 
 interface Game {
@@ -65,7 +69,7 @@ async function tryIn({ slug, repo, ref }: Game): Promise<string | null> {
   };
   await run('npm ci --no-audit --no-fund', game);
   await buildTo('before');
-  const changed = take(KIT, game, 'untagged', '');
+  const changed = take(KIT, game, 'untagged', '', FOR_THE_BROWSER);
   const [first, second] = [await buildTo('after'), await buildTo('again')];
   const differs = difference(first, second);
   if (differs) throw new Error(`building it twice gives two different builds: ${differs}`);
