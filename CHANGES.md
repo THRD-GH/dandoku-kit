@@ -30,6 +30,9 @@ Beside the files:
 
 - `tests/play.ts` has a new case, `back`. It is tried only in a game that uses
   `web/back.ts`.
+- In its case `opens`, the saved copy comes back through the browser's own window for a file,
+  as it does for a player. Until now the script handed the game the file itself, and could not
+  see that the window did not open.
 - `npm test` needs Edge or Chrome now, because fingers and Back can only be tried in one.
 
 What a game has to do. The games go over one at a time, Solduku first:

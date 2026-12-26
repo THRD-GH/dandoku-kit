@@ -671,8 +671,10 @@ const cases: Record<string, () => Promise<void>> = {
       await a.clear();
       say(left === null && (await a.offers()) === '' && (await colours()) === night, `without the unfinished game it starts again: ${(await a.offers()) || 'no game offered'}, settings ${(await colours()) === night ? 'kept' : 'LOST'}`);
 
-      // The copy, back in by the game's own Import.
-      await a.tab.read(`(() => { HTMLInputElement.prototype.click = function () { const box = new DataTransfer(); box.items.add(new File([${JSON.stringify(copy)}], 'backup.json', { type: 'application/json' })); this.files = box.files; this.dispatchEvent(new Event('change')); }; })()`);
+      // The copy, back in by the game's own Import and through the browser's own window for a file.
+      const file = join(folder, 'backup.json');
+      writeFileSync(file, copy);
+      await a.tab.willPick(file);
       await a.tap(icon('Settings'));
       await sleep(600);
       await a.tab.read(`(() => { ${BUTTONS}.find((b) => b.textContent.trim() === 'Game')?.click(); })()`);

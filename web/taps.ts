@@ -100,8 +100,10 @@ function when(e: Event): number {
 /**
  * From a finger or a mouse. A key and a screen reader say 0 for `detail`, or come on their
  * own. But VoiceOver on an iPhone sends all that a finger does, and then a click with 0.
+ * What the game presses itself, such as a field for a file, is not trusted and never held up.
  */
-const fromPointer = (e: MouseEvent): boolean => when(e) - Math.max(lastPointer, lifted) < (e.detail === 0 ? NO_KEY_MS : CLICK_MS);
+const fromPointer = (e: MouseEvent): boolean =>
+  e.isTrusted && when(e) - Math.max(lastPointer, lifted) < (e.detail === 0 ? NO_KEY_MS : CLICK_MS);
 
 function forget(id: number): void {
   window.clearTimeout(presses.get(id)?.hold);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { sleep, until } from './browser.ts';
 import { smallPage } from './small-page.ts';
 
@@ -14,7 +15,6 @@ test.after(() => page.stop());
 const A_WHILE = 600;
 /** Longer than a panel that has to be read is guarded, also where it takes a while to be drawn. */
 const READ = 1200;
-const AT_ONCE = 120;
 
 /**
  * A page that is full of things to press by mistake, and `ask(name, options)` to open a
@@ -69,9 +69,7 @@ const focused = (): Promise<string> => page.run(() => document.activeElement?.id
 test('the tap that opens a panel presses nothing in it', async () => {
   await page.open(pageWithPanels);
   // The button "yes" of the panel comes up right under the finger.
-  await page.tap('#open');
-  await sleep(AT_ONCE);
-  await page.tap('#first-yes');
+  await page.twice('#open', { x: 70, y: 330 });
   await sleep(200);
   assert.deepEqual(await page.log(1), ['+'], 'a second tap of the same finger does nothing either');
   await sleep(A_WHILE);
@@ -119,9 +117,7 @@ test('a second tap on the button that closed a panel presses nothing behind it',
     await page.open(pageWithPanels);
     await ask('first');
     await sleep(A_WHILE);
-    await page.tap(button);
-    await sleep(AT_ONCE);
-    await page.tap(behind);
+    await page.twice(button, behind);
     await sleep(200);
     assert.deepEqual(await page.log(3), ['+', 'first closed', '-'], button);
     await sleep(A_WHILE);
@@ -244,6 +240,23 @@ test('a question does what it asks only with the right button', async () => {
   await page.run(() => kit.confirmDialog('Start again?', () => log.push(`again, with ${kit.overlaysOpen()} open`), 'Restart'));
   await press('Restart');
   assert.deepEqual(await page.log(3), ['+', '-', 'again, with 0 open']);
+});
+
+test('a question can open the window for a file', async () => {
+  // The panel has gone by then, and the game presses the field with the same finger hardly up.
+  await page.open(pageWithPanels);
+  await page.run(() => {
+    const file = kit.el('input', { id: 'file', type: 'file', style: 'left: 40px; top: 700px' });
+    file.addEventListener('change', () => (log.push(file.files![0].name), (file.value = '')));
+    document.querySelector('#app')!.append(file);
+  });
+  await page.tab().willPick(fileURLToPath(import.meta.url));
+  for (const press of ['tap', 'click'] as const) {
+    await page.run(() => kit.confirmDialog('Replace what is there?', () => document.getElementById('file')!.click(), 'Choose file'));
+    await sleep(A_WHILE);
+    await page[press]('.overlay .primary');
+    assert.deepEqual(await page.log(3), ['+', '-', 'panels.test.ts'], press === 'tap' ? 'with a finger' : 'with a mouse');
+  }
 });
 
 test('short messages', async () => {

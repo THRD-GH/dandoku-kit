@@ -120,6 +120,13 @@ export async function smallPage() {
       await sleep(30);
       await Promise.all([landed, touch('touchEnd', [point])]);
     },
+    /** Two taps in a hurry, the second by the clock as well and not once the page is done with the first. */
+    async twice(first: Where, second: Where = first): Promise<void> {
+      const [here, there] = [await find(first), await find(second)];
+      const one = page.tap(here);
+      await sleep(150);
+      await Promise.all([one, page.tap(there)]);
+    },
 
     mouse,
     async click(where: Where, more: object = {}): Promise<void> {

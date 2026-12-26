@@ -12,8 +12,6 @@ test.after(() => page.stop());
 
 /** Longer than a hold, a double tap and the wait after a change of page. */
 const A_WHILE = 600;
-/** As a hurried finger does it. */
-const AT_ONCE = 120;
 
 /** Three keys with a gap between them, as on a keypad, and four other controls below. */
 function controls(): void {
@@ -65,18 +63,13 @@ test('a tap counts once, whatever makes it', async () => {
 
 test('two quick taps are a double tap if both are on the same thing', async () => {
   await page.open(controls);
-  await page.tap('#key1');
-  await sleep(AT_ONCE);
-  await page.tap('#key1');
+  await page.twice('#key1');
   assert.deepEqual(await page.log(3), ['tap 1', 'tap 1', 'double 1']);
-  await sleep(AT_ONCE);
   await page.tap('#key1');
   assert.deepEqual(await page.log(1), ['tap 1'], 'the third is one of its own');
 
   await sleep(A_WHILE);
-  await page.tap('#key1');
-  await sleep(AT_ONCE);
-  await page.tap('#key2');
+  await page.twice('#key1', '#key2');
   assert.deepEqual(await page.log(2), ['tap 1', 'tap 2'], 'two digits in a hurry');
 
   await sleep(A_WHILE);
@@ -96,9 +89,7 @@ test('two quick taps are a double tap if both are on the same thing', async () =
 test('a tool that asks for a hold is not set off by two quick taps', async () => {
   await page.open(controls);
   const twice = async (where: string): Promise<string[]> => {
-    await page.tap(where);
-    await sleep(AT_ONCE);
-    await page.tap(where);
+    await page.twice(where);
     await sleep(A_WHILE);
     return page.log();
   };
@@ -184,27 +175,41 @@ test('a hold counts only where the finger still is', async () => {
 
 test('one press is one tap, also in browsers that tell it another way', async () => {
   await page.open(controls);
-  /** What the page gets from a finger, in the order and with the times of other browsers. */
-  const finger = (id: string, detail: number, busy: number): Promise<void> =>
-    page.run(
-      (id, detail, busy) => {
-        const key = document.getElementById(id)!;
-        const { x, y } = key.getBoundingClientRect();
-        const same = { bubbles: true, cancelable: true, clientX: x + 5, clientY: y + 5 };
-        key.addEventListener('pointerup', () => { for (const end = performance.now() + busy; performance.now() < end; ); }, { once: true });
-        for (const type of ['pointerdown', 'pointerup']) key.dispatchEvent(new PointerEvent(type, { ...same, pointerId: 7, pointerType: 'touch', isPrimary: true }));
-        key.dispatchEvent(new MouseEvent('click', { ...same, detail }));
-      },
-      id,
-      detail,
-      busy,
-    );
-  await finger('key1', 0, 0);
-  await sleep(100);
-  assert.deepEqual(await page.log(1), ['tap 1'], 'VoiceOver on an iPhone, where the click looks like that of a key');
-  await finger('key2', 1, 1200);
-  await sleep(100);
-  assert.deepEqual(await page.log(1), ['tap 2'], 'a busy page, and a click that is dated from when it was made');
+  // VoiceOver on an iPhone sends all that a finger does, and straight after it a click like
+  // that of a key. So a key makes it here. One from a script would not be the browser's own.
+  await page.run(() => {
+    const key = document.getElementById('key1')!;
+    const { x, y } = key.getBoundingClientRect();
+    const finger = { bubbles: true, cancelable: true, clientX: x + 5, clientY: y + 5, pointerId: 7, pointerType: 'touch', isPrimary: true };
+    key.addEventListener('keypress', () => { for (const type of ['pointerdown', 'pointerup']) key.dispatchEvent(new PointerEvent(type, finger)); });
+    window.addEventListener('click', (e) => log.push(`click ${e.detail}, trusted: ${e.isTrusted}`), true);
+    key.focus();
+  });
+  await page.key('Enter');
+  await sleep(200);
+  assert.deepEqual(await page.log(2), ['tap 1', 'click 0, trusted: true'], 'VoiceOver');
+
+  // Safari and Firefox date a click from when they send it, and a busy page gets it late.
+  await page.open(controls);
+  await page.run(() => {
+    const { get } = Object.getOwnPropertyDescriptor(Event.prototype, 'timeStamp')!;
+    Object.defineProperty(Event.prototype, 'timeStamp', { get(this: Event) { return this.type === 'click' ? performance.now() : get!.call(this); } });
+    document.getElementById('key2')!.addEventListener('pointerup', () => { for (const end = performance.now() + 1200; performance.now() < end; ); });
+  });
+  await page.tap('#key2');
+  await sleep(300);
+  assert.deepEqual(await page.log(1), ['tap 2'], 'a page that was busy as the finger lifted');
+});
+
+test('what the game presses itself always counts', async () => {
+  await page.open(controls);
+  await page.run(() => {
+    // While the finger is still on its way up from another control.
+    document.getElementById('clock')!.addEventListener('pointerup', () => document.getElementById('key3')!.click());
+  });
+  await page.tap('#clock');
+  await sleep(200);
+  assert.deepEqual(await page.log(2), ['tap 0', 'tap 3']);
 });
 
 test('two fingers on one control', async () => {
@@ -271,9 +276,7 @@ for (const how of ['tap', 'click'] as const) {
   test(`a ${how} that brings up another page presses nothing on it`, async () => {
     for (const where of [HERE, FIELD, KEY]) {
       await page.open(twoPages, how);
-      await page.tap(where);
-      await sleep(AT_ONCE);
-      await page.tap(where);
+      await page.twice(where);
       await sleep(200);
       assert.deepEqual(await page.log(1), ['next'], 'not with a second tap in the same place either');
       assert.equal(await focused(), '', 'and the field does not take the keyboard');

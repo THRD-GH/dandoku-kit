@@ -164,8 +164,10 @@ export async function startBrowser() {
       const { targetId } = await call('Target.createTarget', { url: 'about:blank', browserContextId: player });
       const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
       const errors: string[] = [];
+      let picked = '';
       heard.set(sessionId, (method, params) => {
         if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+        if (method === 'Page.fileChooserOpened') call('DOM.setFileInputFiles', { files: [picked], backendNodeId: params.backendNodeId }, sessionId).catch((e: Error) => errors.push(e.message));
       });
       for (const part of ['Page', 'Runtime', 'Network']) await call(`${part}.enable`, {}, sessionId);
       return {
@@ -177,6 +179,11 @@ export async function startBrowser() {
         async phone(): Promise<void> {
           await call('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }, sessionId);
           await call('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: HOME_BAR } }, sessionId);
+        },
+        /** The file the player picks whenever the page opens the browser's own window for one. */
+        async willPick(path: string): Promise<void> {
+          picked = path;
+          await call('Page.setInterceptFileChooserDialog', { enabled: true }, sessionId);
         },
         /** Anything else the browser's protocol can do in this tab. */
         raw: (method: string, params: Params = {}) => call(method, params, sessionId),
