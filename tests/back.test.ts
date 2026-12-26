@@ -4,9 +4,9 @@ import { sleep, until } from './browser.ts';
 import { smallPage } from './small-page.ts';
 
 // These are in the page. See small-page.ts.
-declare const kit: typeof import('../web/dom.ts') & typeof import('../web/panels.ts') & typeof import('../web/back.ts');
+declare const kit: typeof import('../web/dom.ts') & typeof import('../web/taps.ts') & typeof import('../web/panels.ts') & typeof import('../web/back.ts');
 declare const log: string[];
-declare const game: { page: number; to: (page: number) => void; ask: () => () => void; next: () => void };
+declare const game: { page: number; to: (page: number) => void; ask: (onClosed?: () => void) => () => void; next: () => void };
 
 const page = await smallPage();
 test.after(() => page.stop());
@@ -26,12 +26,15 @@ function smallGame(): void {
       page: 0,
       to(at: number) {
         game.page = at;
-        app.replaceChildren(button('on', 10, () => game.to(at + 1)), button('home', 100, () => game.to(0)), button('ask', 550, () => void game.ask()));
+        const hold = el('button', { id: 'hold', style: 'left: 110px; top: 550px' }, 'hold');
+        kit.bindTap(hold, { onLong: () => void game.ask() });
+        app.replaceChildren(button('on', 10, () => game.to(at + 1)), button('home', 100, () => game.to(0)), button('ask', 550, () => void game.ask()), hold);
         settle();
       },
-      ask: () =>
+      ask: (onClosed?: () => void) =>
         openOverlay((close) =>
           el('div', { class: 'panel' }, button('close', 10, close), button('more', 80, () => void game.ask()), button('main', 150, () => (close(), game.to(0))), button('again', 220, () => (close(), game.next()))),
+          { onClosed },
         ),
       /** Another puzzle in the place of this one, once it has been made. */
       next() {
@@ -149,6 +152,94 @@ test('what happens while the browser is still going back', async () => {
   await stands('0++', 'two others opened');
   await go(-1);
   await stands('0+');
+});
+
+test('nothing is added to the history without a touch', async () => {
+  // The browser would pass over it, and over the rest of the game with it.
+  await page.open(smallGame);
+  await page.run(() => void game.ask());
+  await sleep(200);
+  assert.deepEqual([await where(), await below()], ['0+', 0], 'a panel that opens by itself at the start');
+  await page.tap({ x: 300, y: 450 });
+  await stands('0+', 'after the first touch');
+  await tap('close');
+  await stands('0');
+
+  await page.press('#hold');
+  await until('the panel', 3000, async () => (await where()) === '0+');
+  await sleep(100);
+  assert.equal(await below(), 0, 'a panel opened by a hold, while the finger is down');
+  await page.lift();
+  await stands('0+', 'once it has lifted');
+  await go(-1);
+  await stands('0');
+
+  await tap('on');
+  await page.run(() => void game.ask(() => void game.ask()));
+  await stands('1+');
+  await go(-1);
+  assert.deepEqual([await where(), await below()], ['1+', 1], 'a panel that opens because Back has closed another');
+  await go(-1);
+  await stands('0', 'a second Back leads to the main page');
+
+  // To scroll is not enough for the browser either.
+  await tap('on');
+  await page.run(() => {
+    document.body.style.height = '3000px';
+    game.ask(() => void game.ask());
+  });
+  await stands('1+');
+  await go(-1);
+  // On the panel, because a finger beside it would close it.
+  await page.press({ x: 300, y: 480 });
+  for (let y = 460; y > 260; y -= 20) await page.slide({ x: 300, y });
+  await page.lift();
+  await until('the page to move', 3000, () => page.run(() => scrollY > 0));
+  await sleep(100);
+  assert.deepEqual([await where(), await below()], ['1+', 1], 'the page was only scrolled');
+  await page.tap({ x: 300, y: 450 });
+  await stands('1+', 'and then touched');
+});
+
+test('a touch that does not count for the browser adds nothing either', async () => {
+  await page.open(smallGame);
+  // As if the lift did not count here, but the click after it did.
+  await page.run(() => {
+    let counts = false;
+    Object.defineProperty(navigator, 'userActivation', { value: { get isActive() { return counts; } } });
+    window.addEventListener('pointerdown', () => (counts = false), true);
+    window.addEventListener('mousedown', () => (counts = true), true);
+  });
+  await page.press('#hold');
+  await until('the panel', 3000, async () => (await where()) === '0+');
+  await page.lift();
+  await sleep(200);
+  assert.equal(await below(), 0, 'after a hold no click comes');
+  await page.tap({ x: 300, y: 450 });
+  await stands('0+', 'after the next tap one does');
+});
+
+test('a swipe back that begins beside a panel closes the panel and no more', async () => {
+  await page.open(smallGame);
+  await tap('on', 'ask');
+  await stands('1+');
+  // The page gets the finger first, and the phone takes it away for the swipe.
+  await page.press({ x: 4, y: 700 });
+  await sleep(100);
+  assert.deepEqual([await where(), await below()], ['1', 2], 'the panel goes at once, its entry not yet');
+  await page.cancel();
+  await go(-1);
+  await stands('1');
+  await go(-1);
+  await stands('0');
+
+  // It was not a swipe back after all.
+  await tap('on', 'ask');
+  await page.press({ x: 4, y: 700 });
+  await page.cancel();
+  await sleep(200);
+  await page.tap({ x: 300, y: 450 });
+  await stands('1', 'the next touch puts it right');
 });
 
 test('a page loaded again in the middle of a puzzle starts from the first one', async () => {

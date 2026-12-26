@@ -108,6 +108,11 @@ export async function smallPage() {
       down.delete(finger);
       await touch('touchEnd', point ? [point] : []);
     },
+    /** The phone takes the finger away, to scroll or for its own swipe back. */
+    async cancel(): Promise<void> {
+      down.clear();
+      await touch('touchCancel', []);
+    },
     /** With a finger. It comes up by the clock and does not wait for a page that is busy. */
     async tap(where: Where): Promise<void> {
       const point = { ...(await find(where)), id: 0 };

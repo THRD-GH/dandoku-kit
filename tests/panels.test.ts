@@ -156,6 +156,23 @@ test('a panel that has to be read first', async () => {
   assert.equal(await page.run(() => (window as unknown as Ask).closeTopOverlay()), false, 'nothing left to close');
 });
 
+test('a panel that comes up in the middle of play', async () => {
+  await page.open(pageWithPanels);
+  await ask('first', { readFirst: 'all' });
+  // The player was about to press something on the board.
+  await page.tap('#first-yes');
+  await page.tap('#first-bound');
+  await page.tap('#beside');
+  await sleep(200);
+  assert.deepEqual(await page.log(1), ['+'], 'nothing answers for a moment, its buttons neither');
+  assert.equal(await focused(), 'first');
+  await sleep(READ);
+  await page.tap('#first-yes');
+  await sleep(500);
+  await page.tap('#first-bound');
+  assert.deepEqual(await page.log(3), ['first yes', 'first closed', '-'], 'and then all of them do');
+});
+
 test('a panel that asks for an answer is not closed by a tap beside it or by Escape', async () => {
   await page.open(pageWithPanels);
   await ask('first', { dismissable: false });
@@ -231,6 +248,8 @@ test('a question does what it asks only with the right button', async () => {
 
 test('short messages', async () => {
   await page.open(pageWithPanels);
+  // A screen reader does not read out a region that arrives with its message in it.
+  assert.equal(await page.run(() => document.querySelector('[role="status"]')?.textContent), '', 'there is a place for them from the start');
   const seen = (): Promise<string[]> => page.run(() => [...document.querySelectorAll('.toast')].map((node) => `${node.className}: ${node.textContent}`));
   await page.run(() => kit.toast('One', 300));
   await page.run(() => kit.toast('Two', 1500, 'bonus'));

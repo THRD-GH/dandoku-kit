@@ -52,6 +52,8 @@ const DOUBLE_CLICK_MS = 900;
 const SLID_PX = 10;
 /** The browser's click comes straight after the finger. A later one is from a key or a screen reader. */
 const CLICK_MS = 1000;
+/** Nobody presses a key this soon after a finger has lifted. */
+const NO_KEY_MS = 50;
 /** A second tap this soon after the screen has changed, and this near, belongs to the first. */
 const SECOND_TAP_MS = 400;
 const SECOND_TAP_PX = 48;
@@ -60,10 +62,11 @@ const LATE_MS = 2000;
 
 interface Press {
   control: HTMLElement;
-  /** What it began on. */
+  /** What it began on, and where. */
   index: number;
-  x: number;
-  y: number;
+  from: { x: number; y: number };
+  /** Where it is now. */
+  at: { x: number; y: number };
   hold: number | undefined;
   /** Down for longer than a tap. */
   slow: boolean;
@@ -75,6 +78,8 @@ interface Press {
 const presses = new Map<number, Press>();
 /** When a finger or a mouse last came down or lifted, and where it last came down. */
 let lastPointer = -Infinity;
+/** When the page was done with the last finger that lifted. Some browsers date the click from then. */
+let lifted = -Infinity;
 let lastDown: { x: number; y: number } | null = null;
 /** Who alone may have the click of the last press. Null if anything may. */
 let clickFor: HTMLElement | 'nobody' | null = null;
@@ -92,8 +97,11 @@ function when(e: Event): number {
   return late >= 0 && late < LATE_MS ? e.timeStamp : now;
 }
 
-/** From a finger or a mouse. A key and a screen reader say 0 for `detail`, or come on their own. */
-const fromPointer = (e: MouseEvent): boolean => e.detail !== 0 && when(e) - lastPointer < CLICK_MS;
+/**
+ * From a finger or a mouse. A key and a screen reader say 0 for `detail`, or come on their
+ * own. But VoiceOver on an iPhone sends all that a finger does, and then a click with 0.
+ */
+const fromPointer = (e: MouseEvent): boolean => when(e) - Math.max(lastPointer, lifted) < (e.detail === 0 ? NO_KEY_MS : CLICK_MS);
 
 function forget(id: number): void {
   window.clearTimeout(presses.get(id)?.hold);
@@ -140,7 +148,17 @@ if (typeof window !== 'undefined') {
   );
   window.addEventListener('pointerup', (e) => void (lastPointer = when(e)), true);
   // Once the control it began on has had its turn.
+  window.addEventListener('pointerup', () => void (lifted = performance.now()));
   for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (e) => forget(e.pointerId));
+  // A finger reports to the control it began on, wherever it has gone.
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      const press = presses.get(e.pointerId);
+      if (press) press.at = { x: e.clientX, y: e.clientY };
+    },
+    true,
+  );
 
   /*
    * After a tap the browser sends a click to whatever is under the finger by then. If
@@ -170,6 +188,13 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
   /** The last two taps. For a double tap both have to hit the same part: two digits typed in a hurry are two digits. */
   const taps: { index: number; at: number }[] = [];
 
+  /** The part a finger is on. The browser goes on naming the one it began on, so if it has moved, look what is there. */
+  const partUnder = ({ index, from, at }: Press): number => {
+    if (Math.hypot(at.x - from.x, at.y - from.y) <= SLID_PX) return index;
+    const under = document.elementFromPoint(at.x, at.y);
+    return under !== null && control.contains(under) ? indexOf(under) : -1;
+  };
+
   const double = (index: number): void => {
     taps.length = 0;
     const { doubleTap = true } = opts;
@@ -181,7 +206,8 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
     // Even if the control is gone when the finger lifts, as a pause screen is after a hold.
     clickFor = control;
     const index = indexOf(e.target as Element);
-    const press: Press = { control, index, x: e.clientX, y: e.clientY, hold: undefined, slow: false, joined: false };
+    const from = { x: e.clientX, y: e.clientY };
+    const press: Press = { control, index, from, at: from, hold: undefined, slow: false, joined: false };
     // Two thumbs may type at once, so every finger has a press of its own. But the second
     // ends the hold of the first, and a thumb that only rests there does nothing.
     if (index >= 0) for (const other of presses.values()) if (other.control === control) other.joined = true;
@@ -189,7 +215,8 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
     if (index < 0) return;
     press.hold = window.setTimeout(() => {
       press.slow = true;
-      if (!press.joined) opts.onLong?.(index);
+      // Not if it has slid off to something else.
+      if (!press.joined && partUnder(press) === index) opts.onLong?.(index);
     }, opts.longMs ?? LONG_MS);
     if (opts.tapOnDown) opts.onTap?.(index);
   });
@@ -204,15 +231,11 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
       return;
     }
 
-    // Where it lifted, or where it began if it lifted on a gap between two keys.
-    const lifted = indexOf(e.target as Element);
-    let index = lifted >= 0 ? lifted : press.index;
-    if (press.slow && Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLID_PX) {
-      // Held and then moved: it means the place it has come to, or nothing if that is
-      // outside. A finger goes on reporting where it began, so look what is under it.
-      const under = document.elementFromPoint(e.clientX, e.clientY);
-      index = under !== null && control.contains(under) ? indexOf(under) : -1;
-    }
+    // Where it lifted, or where it began if it lifted on a gap between two keys. Held and then
+    // moved, it means the place it has come to, or nothing if that is outside.
+    press.at = { x: e.clientX, y: e.clientY };
+    const part = indexOf(e.target as Element);
+    const index = press.slow ? partUnder(press) : part >= 0 ? part : press.index;
     if (index < 0 || (index !== press.index && !opts.forgiveDrift)) return;
 
     if (opts.tapOnDown) {

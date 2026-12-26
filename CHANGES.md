@@ -13,14 +13,18 @@ belongs to the screen it began on.
   opened or closed, the fingers that are down press nothing any more, and nor does the
   click the browser sends after them. Until now, holding the pause screen to go on could
   press the button behind it as the finger lifted. With two thumbs, the one that only
-  rests on the board does nothing.
+  rests on the board does nothing. Neither does a hold if the finger has slid to something
+  else by then. One press with VoiceOver on an iPhone counts once.
 - `web/panels.ts`: panels, questions and short messages. A panel's buttons answer at once.
   One that nobody asked for, such as the one after a win, cannot be closed unread by a tap
-  beside it.
-- `web/back.ts`: the Back button. All four games had the same fault: after Back had closed
-  a panel, the next Back left the game in the middle of the puzzle, and not for its main
-  page. They added an entry to the browser's history without a touch, and browsers pass
-  over those. Now every page and every panel has an entry of its own.
+  beside it. If it comes up in the middle of play, its buttons can wait as long.
+- `web/back.ts`: the Back button. All four games had the same two faults. After Back had
+  closed a panel, the next Back left the game in the middle of the puzzle, and not for its
+  main page: they added an entry to the browser's history without a touch, and browsers
+  pass over those. And a swipe back over an open panel went a step too far, because the
+  finger had closed the panel before the phone took it for a swipe. Now every page and
+  every panel has an entry of its own, which is only added after a touch and only given up
+  once the finger has lifted.
 
 Beside the files:
 
@@ -41,7 +45,8 @@ What a game has to do. The games go over one at a time, Solduku first:
    `expectSecondTap()`: call it when another page has come up. Panels do so themselves.
 3. Panels: delete `src/ui/overlay.ts`, or keep only what no other game has. A panel's
    `onClose` is called `onClosed`. A message is `toast(words, ms, class)`. A panel nobody
-   asked for gets `readFirst: true`, and the game's own waits go, with their styles.
+   asked for gets `readFirst: true`, or `'all'` if it comes up in the middle of play. The
+   game's own waits go, with their styles.
 4. Back: delete the game's own code for it and use `backWith`, as the README shows.
 5. `body` needs `user-select: none` and `-webkit-touch-callout: none`, with
    `user-select: text` for fields. Otherwise Android selects a word in a panel that comes

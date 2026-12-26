@@ -203,8 +203,10 @@ openOverlay(
 );
 ```
 
-`readFirst` is for a panel nobody has asked for: it cannot be closed unread by a tap beside
-it. `dismissable: false` is for one that needs an answer. While `overlaysOpen()` is above 0
+`readFirst: true` is for a panel nobody has asked for: it cannot be closed unread by a tap
+beside it. If it comes up in the middle of play, when the next tap is already on its way to
+the board, `readFirst: 'all'` makes its buttons wait for the same 0.4 seconds.
+`dismissable: false` is for a panel that needs an answer. While `overlaysOpen()` is above 0
 the game leaves every key alone. The stylesheet has `.overlay` for the shade over the page
 and `.toast` for a message.
 
@@ -222,6 +224,9 @@ private settleBack = backWith({
 
 If a panel makes way for a page or for another panel, close the one and open the other in
 the same callback. Then Back has one thing to undo and not two.
+
+A puzzle or a panel that comes up by itself when the game opens counts from the first touch
+on. Until then Back leaves the game: browsers pass over what a page adds before that.
 
 ## Trying a game
 

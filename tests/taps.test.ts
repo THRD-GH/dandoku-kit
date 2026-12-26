@@ -167,6 +167,46 @@ test('a finger that slides', async () => {
   assert.deepEqual(await page.log(), []);
 });
 
+test('a hold counts only where the finger still is', async () => {
+  await page.open(controls);
+  // The grid keeps the browser from taking the finger for a scroll.
+  await page.press('#pick1');
+  await page.slide('#pick2');
+  await sleep(A_WHILE);
+  await page.lift();
+  assert.deepEqual(await page.log(1), ['pick 1'], 'slid to the next cell and stayed there');
+
+  await page.press({ x: 30, y: 250 });
+  await page.slide({ x: 45, y: 250 });
+  assert.deepEqual(await page.log(2), ['pick 1', 'hold 1'], 'rolled a little, on the same cell');
+  await page.lift();
+});
+
+test('one press is one tap, also in browsers that tell it another way', async () => {
+  await page.open(controls);
+  /** What the page gets from a finger, in the order and with the times of other browsers. */
+  const finger = (id: string, detail: number, busy: number): Promise<void> =>
+    page.run(
+      (id, detail, busy) => {
+        const key = document.getElementById(id)!;
+        const { x, y } = key.getBoundingClientRect();
+        const same = { bubbles: true, cancelable: true, clientX: x + 5, clientY: y + 5 };
+        key.addEventListener('pointerup', () => { for (const end = performance.now() + busy; performance.now() < end; ); }, { once: true });
+        for (const type of ['pointerdown', 'pointerup']) key.dispatchEvent(new PointerEvent(type, { ...same, pointerId: 7, pointerType: 'touch', isPrimary: true }));
+        key.dispatchEvent(new MouseEvent('click', { ...same, detail }));
+      },
+      id,
+      detail,
+      busy,
+    );
+  await finger('key1', 0, 0);
+  await sleep(100);
+  assert.deepEqual(await page.log(1), ['tap 1'], 'VoiceOver on an iPhone, where the click looks like that of a key');
+  await finger('key2', 1, 1200);
+  await sleep(100);
+  assert.deepEqual(await page.log(1), ['tap 2'], 'a busy page, and a click that is dated from when it was made');
+});
+
 test('two fingers on one control', async () => {
   await page.open(controls);
   await page.press('#key1', 1);
@@ -186,7 +226,8 @@ test('two fingers on one control', async () => {
   await page.press('#play1', 1);
   await page.press('#play2', 2);
   await page.lift(2);
-  await sleep(A_WHILE);
+  // Long enough for a slow computer to notice as well.
+  await sleep(2 * A_WHILE);
   await page.lift(1);
   assert.deepEqual(await page.log(1), ['play 2'], 'nor on a card');
 

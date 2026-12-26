@@ -17,9 +17,10 @@ export interface PanelOptions {
   /**
    * For a panel nobody has asked for, such as the one after a win: it is not closed
    * unread. For its first 400 ms on the screen a tap beside it and Escape do nothing.
-   * Its buttons answer at once.
+   * Its buttons answer at once. With 'all' they wait too: for a panel that comes up in
+   * the middle of play, when the next tap is already on its way to the board.
    */
-  readFirst?: boolean;
+  readFirst?: boolean | 'all';
   /** More classes for the shade. */
   overlayClass?: string;
   /** Called once it has gone, however it went. */
@@ -57,7 +58,7 @@ const stops = (panel: HTMLElement): HTMLElement[] =>
 /** Open the panel that `build` returns. It gets a function that closes it, for its buttons, and so does the caller. */
 export function openOverlay(build: (close: () => void) => HTMLElement, opts: PanelOptions = {}): () => void {
   const dismissable = opts.dismissable ?? true;
-  let unread = opts.readFirst ?? false;
+  let unread = Boolean(opts.readFirst);
   /** Where the keyboard was, to go back there afterwards. */
   const before = document.activeElement;
 
@@ -108,12 +109,20 @@ export function openOverlay(build: (close: () => void) => HTMLElement, opts: Pan
     to?.focus();
   };
 
-  shade.addEventListener('pointerdown', (e) => {
-    if (e.target !== shade) return;
-    if (dismissable && !unread) entry.close();
-    // The finger is still down, and must not take the keyboard away from the panel either.
-    else dropPresses();
-  });
+  shade.addEventListener(
+    'pointerdown',
+    (e) => {
+      const beside = e.target === shade;
+      if (beside && dismissable && !unread) {
+        entry.close();
+      } else if (beside || (unread && opts.readFirst === 'all')) {
+        // The finger is still down, and must not take the keyboard away from the panel either.
+        dropPresses();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
   // One of its own buttons has closed it, as the finger lifted or with the click after that.
   // A second tap of that finger would press what was behind it.
   for (const type of ['pointerup', 'click'] as const) {
@@ -158,8 +167,9 @@ export function confirmDialog(question: string, onYes: () => void, yesLabel = 'Y
 
 // --------------------------------------------------------------- short messages
 
-/** Where the messages are put. It stays on the page, because a screen reader reads out what changes in it. */
-let place: HTMLElement | undefined;
+/** Where the messages are put. A screen reader reads out what changes in it, so it is there before the first one. */
+const place = typeof document === 'undefined' ? undefined : el('div', { role: 'status', 'aria-live': 'polite' });
+if (place) document.body.append(place);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Take the message away before its time, for example because a panel says the same. */
@@ -171,8 +181,6 @@ export function clearToast(): void {
 /** Say something in a line at the foot of the page. A new message takes the place of the last. */
 export function toast(message: string, ms = 2200, extraClass = ''): void {
   clearToast();
-  place ??= el('div', { role: 'status', 'aria-live': 'polite' });
-  if (!place.isConnected) document.body.append(place);
-  place.append(el('div', { class: `toast ${extraClass}`.trim() }, message));
+  place?.append(el('div', { class: `toast ${extraClass}`.trim() }, message));
   timer = setTimeout(clearToast, ms);
 }
