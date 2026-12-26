@@ -18,6 +18,7 @@
  *   solved      solved in a second tab: no other tab offers it, brings it back or loses the result
  *   full        no room in the browser's storage: the entries stay on the board
  *   hurried     a second tap in the same place, after a page has come up or a panel was closed, does nothing
+ *   back        Back closes the panel on top, then leaves the puzzle, and only from the main page the game
  *   opens       in the colours it had last. If it does not start it says so, and gives the player a copy of the games
  *
  * SIZE=1366x650 for another window. Below 1000 px wide it is a touch screen.
@@ -72,6 +73,8 @@ const icon = (name: string): string => `[...document.querySelectorAll('#app butt
 const OPEN = `(${ON_BOARD} ? 'a puzzle' : ${PANELS}.length ? '"' + (${PANELS}.pop().querySelector('h2, h3, p')?.textContent.trim().slice(0, 30) ?? 'a panel') + '"' : ${game.start} ? '' : 'another page')`;
 /** The button that closes a panel. */
 const DONE = `${BUTTONS}.find((b) => /^(done|close|got it)$/i.test(b.textContent.trim()))`;
+/** The button in a puzzle that opens its menu. */
+const MENU = `[...document.querySelectorAll('.play button')].find((b) => b.offsetParent && /^(menu|puzzle menu|this puzzle)$/i.test(b.getAttribute('aria-label') ?? ''))`;
 /** Every unfinished game in storage. Kakuro keeps them in one table, the others one by one. */
 const KEPT = `Object.keys(localStorage).filter((k) => k.startsWith('${prefix}:v1:save')).flatMap((k) => { const v = JSON.parse(localStorage[k]); return v?.puzzle ? [v] : Object.values(v ?? {}); })`;
 const RESULTS = `Object.values(JSON.parse(localStorage['${prefix}:v1:history'] ?? '{}')).filter((r) => r.finished && (r.bestMs ?? r.bestTimeMs ?? r.bestScore)).length`;
@@ -364,7 +367,7 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(900);
     await compare('a cell pressed, a digit and Delete');
     if (!cards) {
-      await a.tab.read(`[...document.querySelectorAll('.play button')].find((b) => b.offsetParent && /^(menu|puzzle menu|this puzzle)$/i.test(b.getAttribute('aria-label') ?? ''))?.click()`);
+      await a.tab.read(`${MENU}?.click()`);
       await sleep(500);
       await a.tab.read(`${BUTTONS}.find((b) => /^stats/i.test(b.textContent.trim()))?.click()`);
       await sleep(700);
@@ -511,7 +514,7 @@ const cases: Record<string, () => Promise<void>> = {
       await a.resume();
     }
     await a.clear();
-    await a.tab.read(`[...document.querySelectorAll('.play button')].find((b) => b.offsetParent && /^(menu|puzzle menu|this puzzle)$/i.test(b.getAttribute('aria-label') ?? ''))?.click()`);
+    await a.tab.read(`${MENU}?.click()`);
     await sleep(500);
     if (await a.tab.read(`(() => { const it = ${BUTTONS}.find((b) => /^settings/i.test(b.textContent.trim())); it?.click(); return Boolean(it); })()`)) await shut('Settings in a puzzle', 'a puzzle');
     if (!(await a.tab.read(ON_BOARD))) await a.resume();
@@ -563,6 +566,63 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(700);
     const quick = await a.tab.read(OPEN);
     say(answers !== '' && quick !== '', `Settings a moment later: ${answers || 'NO ANSWER'}; another button straight after the way out: ${quick || 'NO ANSWER'}`);
+  },
+
+  async back() {
+    // The games go over to the kit's file one by one. Until then each has its own way.
+    if (!existsSync(join(dist, '..', 'src', 'kit', 'back.ts'))) return say(true, 'Back was not tried: the game does not use web/back.ts');
+    const a = await open(await browser.player());
+    const last = await nearlySolved(a);
+    const history = (): Promise<{ currentIndex: number; entries: { id: number }[] }> => a.tab.raw('Page.getNavigationHistory');
+    let main = (await history()).currentIndex;
+    const anew = async (): Promise<void> => {
+      await a.go();
+      main = (await history()).currentIndex;
+    };
+    /**
+     * What the player sees with one Back after another. The browser passes over an entry
+     * that was added without a touch, so if the game adds one after a Back, the next one
+     * leaves the game. That does not happen here, so look at the entries.
+     */
+    const back = async (name: string, ...want: string[]): Promise<void> => {
+      const seen: string[] = [];
+      let at = 0;
+      for (let i = 0; i < want.length; i++) {
+        const { currentIndex, entries } = await history();
+        await a.tab.raw('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id });
+        await sleep(800);
+        ({ currentIndex: at } = await history());
+        const screen = await a.tab.read(`(${PANELS}.length ? 'a panel over ' : '') + (${ON_BOARD} ? 'a puzzle' : 'the main page')`);
+        seen.push(`${screen}${at === currentIndex - 1 ? '' : ' WITH A NEW ENTRY'}`);
+      }
+      say(seen.join() === want.join() && at === main, `Back, with ${name}: ${seen.join(', then ')}${at === main ? '' : `, ${at - main} ENTRIES LEFT OVER`}`);
+      if (at !== main) await anew();
+    };
+
+    await a.resume();
+    await a.tap(MENU);
+    await sleep(600);
+    await back('a panel over a puzzle', 'a puzzle', 'the main page');
+    await a.tap(icon('Settings'));
+    await sleep(600);
+    await back('Settings over the main page', 'the main page');
+
+    // Closed and left with the game's own buttons, there is nothing for Back to undo.
+    await a.resume();
+    await a.tap(MENU);
+    await sleep(600);
+    await a.clear();
+    await a.tap((await a.tab.read(`Boolean(${HOME})`)) ? HOME : MENU);
+    await sleep(600);
+    if (await a.tab.read(ON_BOARD)) await a.tap(OUT);
+    await sleep(900);
+    const { currentIndex: at } = await history();
+    say(at === main, `a puzzle and its menu, left with their own buttons: ${at - main} entries left over`);
+    if (at !== main) await anew();
+
+    await a.resume();
+    await a.solve(last, true);
+    await back('the win box open', 'a puzzle', 'the main page');
   },
 
   async opens() {

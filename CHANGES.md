@@ -3,6 +3,50 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v5
+
+What happens when a player touches the page. Every game had written this for itself, and
+the same faults were mended four times. One rule takes the place of most of it: a press
+belongs to the screen it began on.
+
+- `web/taps.ts`: taps, double taps and holds. When another page has come up or a panel has
+  opened or closed, the fingers that are down press nothing any more, and nor does the
+  click the browser sends after them. Until now, holding the pause screen to go on could
+  press the button behind it as the finger lifted. With two thumbs, the one that only
+  rests on the board does nothing.
+- `web/panels.ts`: panels, questions and short messages. A panel's buttons answer at once.
+  One that nobody asked for, such as the one after a win, cannot be closed unread by a tap
+  beside it.
+- `web/back.ts`: the Back button. All four games had the same fault: after Back had closed
+  a panel, the next Back left the game in the middle of the puzzle, and not for its main
+  page. They added an entry to the browser's history without a touch, and browsers pass
+  over those. Now every page and every panel has an entry of its own.
+
+Beside the files:
+
+- `tests/play.ts` has a new case, `back`. It is tried only in a game that uses
+  `web/back.ts`.
+- `npm test` needs Edge or Chrome now, because fingers and Back can only be tried in one.
+
+What a game has to do. The games go over one at a time, Solduku first:
+
+1. Take the files:
+
+   ```
+   node tools/kit/kit.ts take v5 web/taps.ts web/panels.ts web/back.ts
+   ```
+
+2. Taps: delete the game's own `src/ui/pointer.ts`. `bindTap` hands its last argument the
+   element that was pressed, and not the event. `screenChanged()` takes the place of
+   `expectSecondTap()`: call it when another page has come up. Panels do so themselves.
+3. Panels: delete `src/ui/overlay.ts`, or keep only what no other game has. A panel's
+   `onClose` is called `onClosed`. A message is `toast(words, ms, class)`. A panel nobody
+   asked for gets `readFirst: true`, and the game's own waits go, with their styles.
+4. Back: delete the game's own code for it and use `backWith`, as the README shows.
+5. `body` needs `user-select: none` and `-webkit-touch-callout: none`, with
+   `user-select: text` for fields. Otherwise Android selects a word in a panel that comes
+   up under a finger that is still down.
+
 ## v4
 
 Seven things the games had each written for themselves, or did not have yet:

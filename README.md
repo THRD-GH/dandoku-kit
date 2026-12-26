@@ -12,6 +12,9 @@ game until that game takes a newer one.
 | `build/stamp.ts` | The commit and time a game shows as its build. |
 | `build/kit.ts` | Takes a version of the kit into a game, and checks the copy that is there. |
 | `build/page.ts`, `web/page.ts` | The head of the page: its colours before anything is drawn, the card for a shared link, and what is said if the game does not start. |
+| `web/taps.ts` | Taps, double taps and holds, with fingers, a mouse or the keyboard. A tap that changes the screen presses nothing on the new one. |
+| `web/panels.ts` | Panels over the page, a question before something that cannot be taken back, and short messages. Needs `web/dom.ts` and `web/taps.ts`. |
+| `web/back.ts` | The Back button closes the panel on top, then leaves the puzzle, and only from the main page the game. Needs `web/panels.ts`. |
 | `web/making.ts` | Has puzzles made in a worker, and stops when nobody waits for one any more. |
 | `web/stored.ts` | Reads and writes what is stored, and backups. Says so when there is no room. |
 | `web/days.ts` | The days on which a puzzle was solved, and the streak. Needs `web/stored.ts`. |
@@ -169,6 +172,57 @@ const hint = findHint(board, geometry, { tools: [cages, 'locked', innies, 'naked
 `hint.steps` at 1 it is the whole reason. Without a hint the board needs more than these
 techniques, and the game has to say that and give the answer.
 
+Taps are for everything that is pressed in a hurry, held or tapped twice. For a control
+with several parts the last argument says which one an element belongs to:
+
+```ts
+import { bindTap, screenChanged } from '../kit/taps.ts';
+
+const digitOf = (node: Element) => Number(node.closest<HTMLElement>('[data-digit]')?.dataset.digit ?? -1);
+bindTap(pad, { onTap: (digit) => this.enter(digit), onLong: (digit) => this.mark(digit) }, digitOf);
+```
+
+Call `screenChanged()` at the end of what brings up another page, so that a second tap in
+the same place presses nothing on it. Not when the same page is only drawn again.
+
+A panel is built by a function that is given the way to close it:
+
+```ts
+import { onOverlayClose, openOverlay, overlaysOpen, toast } from '../kit/panels.ts';
+
+openOverlay(
+  (close) => {
+    const again = el('button', { class: 'btn primary' }, 'Next puzzle');
+    again.addEventListener('click', () => {
+      close();
+      this.next();
+    });
+    return el('div', { class: 'panel' }, el('h2', {}, 'Solved'), again);
+  },
+  { readFirst: true, onClosed: () => fireworks.stop() },
+);
+```
+
+`readFirst` is for a panel nobody has asked for: it cannot be closed unread by a tap beside
+it. `dismissable: false` is for one that needs an answer. While `overlaysOpen()` is above 0
+the game leaves every key alone. The stylesheet has `.overlay` for the shade over the page
+and `.toast` for a message.
+
+Back needs to know how many pages the player is away from the main page, and how to leave
+one. Call the function it returns whenever another page has come up:
+
+```ts
+import { backWith } from './kit/back.ts';
+
+private settleBack = backWith({
+  pages: () => (this.onMenu ? 0 : 1),
+  leave: () => this.goMenu(),
+});
+```
+
+If a panel makes way for a page or for another panel, close the one and open the other in
+the same callback. Then Back has one thing to undo and not two.
+
 ## Trying a game
 
 One script for what all four games promise about a puzzle that is left, solved, or
@@ -189,6 +243,7 @@ It finds out by itself which game it is, uses one browser and takes about two mi
 | `solved` | Solved in a second tab: no other tab offers it, brings it back or loses the result. |
 | `full` | No room in the browser's storage: the entries stay on the board. |
 | `hurried` | A second tap in the same place, right after a page has come up or a panel was closed with its own button, does nothing. Any other press answers at once, and so does the second of two taps beside a panel. |
+| `back` | Back closes the panel on top, then leads from the puzzle to the main page, and only from there out of the game. Tried only in a game that uses `web/back.ts`. |
 | `opens` | The page opens in the colours it had last. If the game does not start it says so, and the copy of the games it saves can be brought back. |
 
 `play.ts dist twice,full` tries only those two, and `SIZE=1366x650` uses another
@@ -203,9 +258,10 @@ needs for it are at the top of that file.
 
 Change it here, never in a game's copy.
 
-1. Make the change, with a test for it.
-2. Run `npm test`, then `npm run test:games`. The second builds every game with
-   the changed kit and opens them all in a real browser. It needs Edge or Chrome
+1. Make the change, with a test for it. For what only a browser can try, such as fingers
+   and the Back button, `tests/small-page.ts` opens a page with nothing on it but the kit.
+2. Run `npm test`, then `npm run test:games`. Both need Edge or Chrome. The first takes
+   less than a minute. The second builds every game with the changed kit, opens them all
    and takes a minute or two.
 3. Say in `CHANGES.md` what changed and what a game has to do for it, under a
    heading called "Next".
