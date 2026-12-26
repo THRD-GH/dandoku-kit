@@ -191,8 +191,9 @@ export async function startBrowser() {
     },
     async stop() {
       call('Browser.close').catch(() => {});
-      await Promise.race([gone, sleep(5000)]);
-      kill();
+      const late = setTimeout(kill, 5000);
+      await gone;
+      clearTimeout(late);
       // Windows holds the profile a moment longer.
       for (let tries = 0; tries < 10 && existsSync(profile); tries++) {
         await sleep(300);
