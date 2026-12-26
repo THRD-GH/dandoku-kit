@@ -73,12 +73,14 @@ async function tryIn({ slug, repo, ref }: Game): Promise<string | null> {
   const [first, second] = [await buildTo('after'), await buildTo('again')];
   const differs = difference(first, second);
   if (differs) throw new Error(`building it twice gives two different builds: ${differs}`);
-  const tests = /^(?:ℹ|#) pass (\d+)/m.exec(await run('npm test --if-present', game))?.[1] ?? 'no';
+  // Two games have scripts of their own, which do not count. If one fails, it stops here.
+  const { scripts } = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+  const tests = scripts.test ? `${/^(?:ℹ|#) pass (\d+)/m.exec(await run('npm test', game))?.[1] ?? 'its own'} tests pass` : 'it has no tests';
   if ('web/updates.ts' in files) {
     appendFileSync(join(game, 'src/main.ts'), "\ndocument.documentElement.dataset.later = 'yes';\n");
     await buildTo('later');
   }
-  return `has ${version}, given ${changed.length} changed files: builds, twice the same, ${tests} tests pass`;
+  return `has ${version}, given ${changed.length} changed files: builds, twice the same, ${tests}`;
 }
 
 const list = process.argv[2];
