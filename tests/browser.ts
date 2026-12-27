@@ -164,14 +164,26 @@ export async function startBrowser() {
       const { targetId } = await call('Target.createTarget', { url: 'about:blank', browserContextId: player });
       const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
       const errors: string[] = [];
+      const happened: string[] = [];
       let picked = '';
       heard.set(sessionId, (method, params) => {
         if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
-        if (method === 'Page.fileChooserOpened') call('DOM.setFileInputFiles', { files: [picked], backendNodeId: params.backendNodeId }, sessionId).catch((e: Error) => errors.push(e.message));
+        if (method === 'Page.fileChooserOpened') {
+          happened.push('a window for a file');
+          if (picked) call('DOM.setFileInputFiles', { files: [picked], backendNodeId: params.backendNodeId }, sessionId).catch((e: Error) => errors.push(e.message));
+        }
+        if (method === 'Page.downloadWillBegin') happened.push(`a download, ${params.suggestedFilename}`);
+        if (method === 'Page.windowOpen') happened.push('another window');
+        if (method === 'Page.javascriptDialogOpening') {
+          happened.push(`the browser asks "${params.message}"`);
+          call('Page.handleJavaScriptDialog', { accept: false }, sessionId).catch(() => {});
+        }
       });
       for (const part of ['Page', 'Runtime', 'Network']) await call(`${part}.enable`, {}, sessionId);
       return {
         errors,
+        /** What a press has set off outside the page. Windows for a file only after `willPick`. */
+        happened,
         go: (url: string) => call('Page.navigate', { url }, sessionId),
         /** In front of the others on the same device. They are hidden then, and the page is told so. */
         show: () => call('Page.bringToFront', {}, sessionId),
@@ -180,7 +192,7 @@ export async function startBrowser() {
           await call('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }, sessionId);
           await call('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: HOME_BAR } }, sessionId);
         },
-        /** The file the player picks whenever the page opens the browser's own window for one. */
+        /** The file the player picks whenever the page opens the browser's own window for one, or '' for none. */
         async willPick(path: string): Promise<void> {
           picked = path;
           await call('Page.setInterceptFileChooserDialog', { enabled: true }, sessionId);

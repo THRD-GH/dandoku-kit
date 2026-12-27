@@ -3,6 +3,12 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## Next
+
+Nothing for a game to do. `tests/compare.ts` presses every button of a game in two builds of
+it and says where they differ. What it shares with `tests/play.ts` is in `tests/player.ts`.
+The case `back` of `tests/play.ts` is tried in every game now.
+
 ## v5
 
 What happens when a player touches the page. Every game had written this for itself, and

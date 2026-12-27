@@ -248,14 +248,30 @@ It finds out by itself which game it is, uses one browser and takes about two mi
 | `solved` | Solved in a second tab: no other tab offers it, brings it back or loses the result. |
 | `full` | No room in the browser's storage: the entries stay on the board. |
 | `hurried` | A second tap in the same place, right after a page has come up or a panel was closed with its own button, does nothing. Any other press answers at once, and so does the second of two taps beside a panel. |
-| `back` | Back closes the panel on top, then leads from the puzzle to the main page, and only from there out of the game. Tried only in a game that uses `web/back.ts`. |
+| `back` | Back closes the panel on top, then leads from the puzzle to the main page, and only from there out of the game. |
 | `opens` | The page opens in the colours it had last. If the game does not start it says so, and the copy of the games it saves can be brought back. |
 
 `play.ts dist twice,full` tries only those two, and `SIZE=1366x650` uses another
 window. The game's agent runs it once on the last commit, before saying it is done. If a
 new promise is made for all four games, it gets a case here instead of a script in each.
 
-On GitHub, [game.yml](.github/workflows/game.yml) does the same after every push to a
+For a change that nobody should notice, such as another way of taking a tap, there is a
+second script. It presses every button of the game in two builds of it, on every page and
+in every panel it finds, and says where they differ. Keep a copy of `dist` before you
+change anything:
+
+```
+node ../dandoku-kit/tests/compare.ts <dist before> dist
+```
+
+That is with a finger, and `SIZE=1366x650` is with the mouse, about three minutes each. With
+`PICTURES=<folder>` it keeps both pictures wherever the look differs. A few coloured points on
+their own, 8 wide at most, come from the browser and not from the game.
+
+Both scripts want the machine to themselves: with another test running, a slow page can pass
+for a fault.
+
+On GitHub, [game.yml](.github/workflows/game.yml) does the same as `play.ts` after every push to a
 game, in three sizes of window, together with the game's own tests. The few lines a game
 needs for it are at the top of that file.
 
