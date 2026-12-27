@@ -29,18 +29,21 @@ game until that game takes a newer one.
 Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 `src/kit/`. A game takes the ones it uses.
 
+Killer and Sudoku Variants use them all. Solduku counts no days in a row, has no
+backgrounds, and finds the place for its panels in its own way. Kakuro has its own hints.
+
 ## Taking a version into a game
 
 In the game's own folder:
 
 ```
-node tools/kit/kit.ts take v4
+node tools/kit/kit.ts take v5
 ```
 
 This replaces the game's kit files, updates `kit.lock.json` and says which files
 changed. Look in [CHANGES.md](CHANGES.md) for anything else to do, then build,
 test and commit as usual. To start using another file, name it as well:
-`take v4 web/dom.ts`. A folder with a checkout of the kit works as well, to try a
+`take v5 web/dom.ts`. A folder with a checkout of the kit works as well, to try a
 version before it is on GitHub: `take ../dandoku-kit`.
 
 Every build starts with `node tools/kit/kit.ts check`. It needs no connection,
@@ -51,7 +54,7 @@ and it stops the build if a kit file in the game is not as it was released.
 A game without the kit runs the same command from a checkout of this repo:
 
 ```
-node ../dandoku-kit/build/kit.ts take v4 build/service-worker.ts build/stamp.ts build/page.ts
+node ../dandoku-kit/build/kit.ts take v5 build/service-worker.ts build/stamp.ts build/page.ts
 ```
 
 Then it needs a few small edits.
@@ -152,6 +155,31 @@ answerWith((id: PuzzleId) => generatePuzzle(id.variants, id.level, id.number));
 `getPuzzle` is for a player who is waiting, and gives null if it was called off with
 `callOff()`. `prepare` is for the puzzle that comes next.
 
+What a game keeps on the device goes through `read` and `write`. At the start it says how
+a player is told that there is no room, and asks the browser not to clear anything away:
+
+```ts
+import { askToKeep, whenNotStored } from './kit/stored.ts';
+
+whenNotStored((words) => toast(words, 5000));
+askToKeep();
+```
+
+`saveFile` hands the player a backup. `openBackup` takes one in. It checks which game the
+file is from, by the same `app` as in `vite.config.ts`, and the game's own `importBackup`
+checks the rest. Whatever goes wrong, the error has a sentence for the player:
+
+```ts
+import { openBackup, saveFile } from '../kit/stored.ts';
+
+saveFile('sudoku-variants-backup.json', exportBackup());
+
+openBackup(file, 'sudoku-variants', 'Sudoku Variants', importBackup).then(
+  ({ saves }) => toast(`Restored ${many(saves, 'game')}.`),
+  (error: Error) => toast(error.message, 5000),
+);
+```
+
 The streak needs its key, and the times the history knows of. `loadDays()` belongs in
 the backup:
 
@@ -171,6 +199,14 @@ const hint = findHint(board, geometry, { tools: [cages, 'locked', innies, 'naked
 `hint.first` can always be seen on the board as it is, and is the one to explain. With
 `hint.steps` at 1 it is the whole reason. Without a hint the board needs more than these
 techniques, and the game has to say that and give the answer.
+
+A panel that names cells, as a hint does, is kept off them for as long as it is open. It
+needs to know the cells, the board and where the buttons are. Call `letGo()` once the
+panel has closed:
+
+```ts
+const letGo = keepClear(panel.parentElement as HTMLElement, panel, { board, buttons, spots, widest: 480 });
+```
 
 Taps are for everything that is pressed in a hurry, held or tapped twice. For a control
 with several parts the last argument says which one an element belongs to:
@@ -227,6 +263,20 @@ the same callback. Then Back has one thing to undo and not two.
 
 A puzzle or a panel that comes up by itself when the game opens counts from the first touch
 on. Until then Back leaves the game: browsers pass over what a page adds before that.
+
+The screen stays on while a puzzle is open and its clock is running, if the player wants
+that. Say so whenever either of them changes:
+
+```ts
+keepScreenAwake(settings.keepAwake && running);
+```
+
+The fireworks stand on the panel that says the puzzle is solved, and end by themselves.
+Call what they return if the panel is closed before that:
+
+```ts
+const stopFireworks = fireworks({ above: panel });
+```
 
 ## Trying a game
 
