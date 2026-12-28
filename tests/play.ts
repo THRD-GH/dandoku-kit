@@ -27,7 +27,7 @@
  *
  * SIZE=1366x650 for another window. Below 1000 px wide it is a touch screen.
  * LETTERS=wide for letters as wide as GitHub's, where words need more room.
- * It needs Edge or Chrome; set BROWSER to use another one.
+ * It needs Chrome; set BROWSER to the path of another one, such as Edge.
  */
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

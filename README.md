@@ -370,7 +370,8 @@ Change it here, never in a game's copy.
 
 1. Make the change, with a test for it. For what only a browser can try, such as fingers
    and the Back button, `tests/small-page.ts` opens a page with nothing on it but the kit.
-2. Run `npm test`, then `npm run test:games`. Both need Edge or Chrome. The first takes
+2. Run `npm test`, then `npm run test:games`. Both need Chrome, and never use a profile that
+   is there already. To try something in Edge, set `BROWSER` to its path. The first takes
    less than a minute. The second builds every game with the changed kit, opens them all
    and takes a minute or two.
 3. Say in `CHANGES.md` what changed and what a game has to do for it, under a

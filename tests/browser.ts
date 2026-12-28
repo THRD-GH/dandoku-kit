@@ -8,7 +8,7 @@
  * opened first, and the others then arrive as an update, the way a player gets
  * them. The later ones are for the notice of a new version: every game in there
  * is deployed again while some players have it open and others do not. It needs
- * Edge or Chrome; set BROWSER to use another one.
+ * Chrome; set BROWSER to the path of another one, such as Edge.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -18,13 +18,15 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 
+/** Edge is left out on purpose. It tells Windows about its tabs, for Alt+Tab, and Explorer has crashed over them. */
 const BROWSERS = [
   process.env.BROWSER ?? '',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  // Installed for one person only.
+  `${process.env.LOCALAPPDATA}/Google/Chrome/Application/chrome.exe`,
 ];
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -115,13 +117,19 @@ function clearLeftovers(): void {
   }
 }
 
+/** Whether this run has said which browser it is in. */
+let named = false;
+
 export async function startBrowser() {
   const exe = BROWSERS.find((path) => path && existsSync(path));
-  if (!exe) throw new Error('no browser found: set BROWSER to the path of Edge or Chrome');
+  if (!exe) throw new Error('no Chrome found: set BROWSER to the path of another browser');
   clearLeftovers();
+  // New and empty each time. Never the profile of the person whose computer this is.
   const profile = mkdtempSync(join(tmpdir(), 'dandoku-kit-browser-'));
   const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
-    '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', 'about:blank'];
+    '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio',
+    // Without these Chrome fetches up to 90 MB for itself into every new profile.
+    '--disable-component-update', '--disable-background-networking', '--disable-features=OptimizationHints', 'about:blank'];
   if (process.env.CI) args.unshift('--no-sandbox');
   const child: ChildProcess = spawn(exe, args, { windowsHide: true, stdio: 'ignore' });
   const gone = new Promise<void>((resolve) => child.once('exit', () => resolve()));
@@ -134,7 +142,9 @@ export async function startBrowser() {
   process.once('exit', kill);
 
   const port = await until('the browser starts', 30_000, () => readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim());
-  const { webSocketDebuggerUrl } = await until('the browser answers', 10_000, async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as Answer);
+  const { webSocketDebuggerUrl, Browser: name } = await until('the browser answers', 10_000, async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as Answer);
+  if (!named) console.log(`  in ${name.replace('/', ' ')}`);
+  named = true;
   const socket = new WebSocket(webSocketDebuggerUrl);
   await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
 
@@ -210,7 +220,8 @@ export async function startBrowser() {
     },
     async stop() {
       call('Browser.close').catch(() => {});
-      const late = setTimeout(kill, 5000);
+      // By force only if it hangs. On a busy computer it can need more than ten seconds.
+      const late = setTimeout(kill, 45_000);
       await gone;
       clearTimeout(late);
       // Windows holds the profile a moment longer.

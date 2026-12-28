@@ -3,6 +3,18 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## Next
+
+Nothing for a game to do.
+
+- `tests/browser.ts` uses Chrome on Windows too, and finds it where it is installed for one
+  person only. Until now it took Edge there. Edge tells Windows about its tabs, for Alt+Tab,
+  and that made Explorer crash, most likely over the tabs of these tests. To try a game in
+  Edge, set `BROWSER` to its path.
+- Every run says which browser it is in, and gives it 45 seconds to close, not 5, before it
+  is ended by force.
+- Chrome no longer fetches up to 90 MB for itself into the new profile of every run.
+
 ## v7
 
 - `web/updates.ts`: `askForUpdate` is what the button "Check for updates" in Settings does.
