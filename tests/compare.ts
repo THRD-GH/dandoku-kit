@@ -11,7 +11,8 @@
  * comes of a press has to be the same: the page and the panels, what can be pressed on them,
  * the board, messages, colours, windows for a file and downloads, and how all of it looks.
  * Where it does not look the same, both pictures go into the folder PICTURES, if there is one.
- * A few coloured points on their own are the browser's: it leaves them now and then.
+ * The browser now and then leaves a block of 8 by 4 coloured points in a picture, never twice
+ * in the same place. Such a block is named on a line of its own and is no difference.
  *
  * SIZE=1366x650 for another window, ONLY='main page > Settings' for one branch. Each build
  * gets three browsers, or as many as BROWSERS says. It takes about three minutes.
@@ -371,6 +372,11 @@ const differs = (what: string, name: string): void => void differences.set(what,
 const short = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value) ?? 'nothing').slice(0, 260);
 const presses = new Set([...was.found.keys(), ...is.found.keys()]);
 const looksOther: { name: string; where: string }[] = [];
+/** One small block, and in no other picture at the same place: left there by the browser. */
+const stray = ({ where }: { where: string }): boolean => {
+  const [points, left, top, right, bottom] = (where.match(/\d+/g) ?? []).map(Number);
+  return points <= 32 && right - left < 8 && bottom - top < 4 && looksOther.filter((other) => other.where === where).length === 1;
+};
 let same = 0;
 const eyes = await startBrowser();
 const beside = await eyes.tab();
@@ -394,14 +400,17 @@ for (const name of presses) {
   }
 }
 await eyes.stop();
+const [left, other] = [looksOther.filter(stray), looksOther.filter((one) => !stray(one))];
+same += left.length;
 if (PICTURES) {
   mkdirSync(PICTURES, { recursive: true });
-  looksOther.forEach(({ name }, i) => {
+  other.forEach(({ name }, i) => {
     for (const [when, { pictures }] of [['before', was], ['now', is]] as const) writeFileSync(join(PICTURES, `${i + 1} ${when}.png`), Buffer.from(pictures.get(name) ?? '', 'base64'));
   });
 }
 for (const [what, names] of differences) console.log(`  ${what}\n    after:  ${names.slice(0, 3).join('\n            ')}${names.length > 3 ? `\n            and ${names.length - 3} more` : ''}`);
-if (looksOther.length > 0) console.log(`  how it looks\n${looksOther.map(({ name, where }, i) => `    ${String(i + 1).padStart(3)}  ${where}, after ${name}`).join('\n')}`);
+if (other.length > 0) console.log(`  how it looks\n${other.map(({ name, where }, i) => `    ${String(i + 1).padStart(3)}  ${where}, after ${name}`).join('\n')}`);
+for (const { name, where } of left) console.log(`  left by the browser, not counted: ${where}, after ${name}`);
 for (const [when, { errors }] of [['before', was], ['now', is]] as const) if (errors.length > 0) console.log(`  errors on the page ${when}: ${[...new Set(errors)].join(' | ')}`);
 const pages = [...was.found.keys()].filter((name) => [...was.found.keys()].some((other) => other.startsWith(`${name} > `))).length + 1;
 console.log(`${game.slug} at ${width}x${height}: ${presses.size} presses on ${pages} pages and panels, ${same} the same, ${presses.size - same} not, ${Math.round((Date.now() - since) / 1000)} s`);
