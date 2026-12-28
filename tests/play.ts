@@ -20,6 +20,7 @@
  *   solved      solved in a second tab: no other tab offers it, brings it back or loses the result
  *   full        no room in the browser's storage: the entries stay on the board
  *   blocked     a browser that stores nothing: the game can be played all the same, and says that it is not being saved
+ *   update      the button in Settings says whether there is a new version, and brings it without losing the puzzle
  *   hurried     a second tap in the same place, after a page has come up or a panel was closed, does nothing
  *   back        Back closes the panel on top, then leaves the puzzle, and only from the main page the game
  *   opens       in the colours it had last. If it does not start it says so, and gives the player a copy of the games
@@ -31,7 +32,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep, until } from './browser.ts';
-import { ANSWER, BUTTONS, CELLS, CUT_OFF, DONE, FINISHED, HOME, KEPT, MENU, ON_BOARD, OPEN, OUT, PANELS, PRINTED, RESUME, UNTIMED, browser, cards, folder, game, host, icon, nearlySolved, open, settles, width } from './player.ts';
+import { ANSWER, BUTTONS, CELLS, CUT_OFF, DONE, FINISHED, HOME, KEPT, MENU, ON_BOARD, OPEN, OUT, PANELS, PRINTED, RESUME, UNTIMED, browser, cards, folder, game, host, icon, nearlySolved, open, settles, width, type Copy } from './player.ts';
 
 /** Longer than any run takes. After it the browser is closed, whatever it is doing. */
 const LIMIT = 300_000;
@@ -42,6 +43,20 @@ let wrong = 0;
 const say = (ok: boolean, line: string): void => {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${game.slug.padEnd(8)} ${line}`);
   if (!ok) wrong += 1;
+};
+
+/** Settings, at the section with the rows about the game. */
+const settings = async (a: Copy): Promise<void> => {
+  await a.tap(icon('Settings'));
+  await sleep(600);
+  await a.tab.read(`(() => { ${BUTTONS}.find((b) => b.textContent.trim() === 'Game')?.click(); })()`);
+  await sleep(300);
+};
+/** The button with these words, clear of the bar at the foot of a panel. */
+const press = async (a: Copy, words: string): Promise<void> => {
+  const it = `${BUTTONS}.find((b) => b.textContent.trim() === '${words}')`;
+  await a.tab.read(`${it}?.scrollIntoView({ block: 'center' })`);
+  await a.tap(it);
 };
 
 const cases: Record<string, () => Promise<void>> = {
@@ -284,6 +299,40 @@ const cases: Record<string, () => Promise<void>> = {
     say(entries === 1 && told !== '' && errors.length === 0, `one entry in a browser that stores nothing: the main page offers "${offers}", ${entries} on the board after that; ${told ? `the player is told "${told}"` : 'NOTHING IS SAID'}${errors.length > 0 ? `; ERRORS: ${errors.join(' | ')}` : ''}`);
   },
 
+  async update() {
+    const a = await open(await browser.player());
+    await a.go();
+    await a.start();
+    await a.enter();
+    await a.leave();
+    await settings(a);
+    const ask = async (): Promise<string> => {
+      await a.tab.read(`document.querySelector('.toast')?.remove()`);
+      await press(a, 'Check for updates');
+      return until('', 15_000, () => a.tab.read(`document.querySelector('.toast')?.textContent`)).catch(() => 'NOTHING IS SAID');
+    };
+    const latest = await ask();
+    host.become('off');
+    const offline = await ask();
+    host.become('up');
+    say(/latest version/.test(latest) && /no answer/i.test(offline), `asked for a new version: "${latest}" And without a connection: "${offline}"`);
+
+    // Another version on the site: its page names a file this one does not have, and its worker has another number.
+    const files = ['index.html', 'sw.js'].map((name) => join(folder, game.slug, name));
+    const [page, worker] = files.map((file) => readFileSync(file, 'utf8'));
+    try {
+      writeFileSync(files[0], page.replace('</head>', '<meta name="newer" content="assets/newer.js"></head>'));
+      writeFileSync(files[1], worker.replace(/const VERSION = '\w+'/, `const VERSION = 'newer'`));
+      const news = await ask();
+      const restarted = await until('', 20_000, () => a.tab.read(`Boolean(document.querySelector('meta[name="newer"]') && ${game.start})`)).catch(() => false);
+      const kept = await a.kept();
+      say(/new version/.test(news) && restarted && kept === 1, `with a new version on the site: "${news}" ${restarted ? 'It does' : 'IT DOES NOT'}, with ${kept} entry of the puzzle that was left (should be 1)`);
+    } finally {
+      writeFileSync(files[0], page);
+      writeFileSync(files[1], worker);
+    }
+  },
+
   async hurried() {
     const a = await open(await browser.player());
     const last = await nearlySolved(a);
@@ -501,15 +550,9 @@ const cases: Record<string, () => Promise<void>> = {
       const file = join(folder, 'backup.json');
       writeFileSync(file, copy);
       await a.tab.willPick(file);
-      await a.tap(icon('Settings'));
-      await sleep(600);
-      await a.tab.read(`(() => { ${BUTTONS}.find((b) => b.textContent.trim() === 'Game')?.click(); })()`);
-      await sleep(300);
+      await settings(a);
       for (const words of ['Import data', 'Choose file']) {
-        const it = `${BUTTONS}.find((b) => b.textContent.trim() === '${words}')`;
-        // Clear of the bar at the foot of the panel.
-        await a.tab.read(`${it}?.scrollIntoView({ block: 'center' })`);
-        await a.tap(it);
+        await press(a, words);
         await sleep(700);
       }
       const back = await settles(a.kept, 1);

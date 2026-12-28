@@ -3,6 +3,27 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v7
+
+- `web/updates.ts`: `askForUpdate` is what the button "Check for updates" in Settings does.
+  Only Kakuro had one, with code of its own. It asks the site, says what came of it, and
+  starts the game again if there is a new version. The words stay long enough to be read
+  first. In Kakuro they were gone at once if the new version was quick to arrive.
+
+Beside the files:
+
+- `tests/play.ts` has a new case, `update`: the button says whether there is a new version,
+  says so too if the site does not answer, and brings the new version without losing the
+  puzzle.
+- `tests/compare.ts` names the browser's stray points on a line of their own and does not
+  count them.
+
+What a game has to do:
+
+1. Take the files: `node tools/kit/kit.ts take v7`.
+2. Settings, section Game, after "Your data": a row "This app" with the button. How it is
+   called is in the README. Kakuro uses it in the place of its own `askForUpdate`.
+
 ## v6
 
 What a fourth look at the games found, where one repair does for all of them.

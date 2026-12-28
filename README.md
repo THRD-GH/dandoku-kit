@@ -39,13 +39,13 @@ way. Kakuro has its own hints.
 In the game's own folder:
 
 ```
-node tools/kit/kit.ts take v6
+node tools/kit/kit.ts take v7
 ```
 
 This replaces the game's kit files, updates `kit.lock.json` and says which files
 changed. Look in [CHANGES.md](CHANGES.md) for anything else to do, then build,
 test and commit as usual. To start using another file, name it as well:
-`take v6 web/dom.ts`. A folder with a checkout of the kit works as well, to try a
+`take v7 web/dom.ts`. A folder with a checkout of the kit works as well, to try a
 version before it is on GitHub: `take ../dandoku-kit`.
 
 Every build starts with `node tools/kit/kit.ts check`. It needs no connection,
@@ -56,7 +56,7 @@ and it stops the build if a kit file in the game is not as it was released.
 A game without the kit runs the same command from a checkout of this repo:
 
 ```
-node ../dandoku-kit/build/kit.ts take v6 build/service-worker.ts build/stamp.ts build/page.ts
+node ../dandoku-kit/build/kit.ts take v7 build/service-worker.ts build/stamp.ts build/page.ts
 ```
 
 Then it needs a few small edits.
@@ -108,6 +108,17 @@ import './style.css';
 import { registerServiceWorker } from './kit/updates.ts';
 
 registerServiceWorker({ later: 'btn', reload: 'btn primary' });
+```
+
+That offers a new version by itself. The last row of the section Game in Settings
+has a button with which the player can ask for one:
+
+```ts
+import { askForUpdate } from '../kit/updates.ts';
+import { toast } from '../kit/panels.ts';
+
+const update = el('button', { class: 'btn', type: 'button' }, 'Check for updates');
+update.addEventListener('click', () => void askForUpdate(update, toast));
 ```
 
 The backgrounds need the key the player's photo is kept under. It starts with

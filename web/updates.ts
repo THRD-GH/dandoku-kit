@@ -175,6 +175,35 @@ export async function whenUpdateLands(then: () => void, waitMs = 12_000): Promis
   setTimeout(go, waitMs);
 }
 
+const ANSWERS: Record<UpdateCheck, string> = {
+  updating: 'A new version is here. The app will restart.',
+  current: 'This is the latest version.',
+  offline: 'No answer from the site. Try again when you are online.',
+  none: 'This browser keeps no copy of the game, so a reload always has the latest version.',
+};
+
+/**
+ * What the button "Check for updates" in Settings does: ask, say what came of
+ * it, and start again in the new version if there is one. A puzzle in progress
+ * is safe, because every game stores it as its page goes. `say` shows a short
+ * message, as `toast` in panels.ts does.
+ */
+export async function askForUpdate(button: HTMLButtonElement, say: (words: string) => void): Promise<void> {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Checking…';
+  const found = await checkForUpdate();
+  button.textContent = label;
+  say(ANSWERS[found]);
+  if (found !== 'updating') {
+    button.disabled = false;
+    return;
+  }
+  // The new version can be here at once, and the words have to be read first.
+  const wasRead = new Promise((resolve) => setTimeout(resolve, 1500));
+  void whenUpdateLands(() => void wasRead.then(() => location.reload()));
+}
+
 // -------------------------------------------------------- which version a page is
 
 /**
