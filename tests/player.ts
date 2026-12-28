@@ -1,9 +1,10 @@
 /**
  * One open copy of a built game, and what a player does with it: start a puzzle, enter
  * something, leave it, solve it. For the scripts that try a whole game. The first argument
- * of the script is the game's dist folder, and SIZE the window.
+ * of the script is the game's dist folder, SIZE the window, and LETTERS=wide gives the page
+ * letters as wide as those on GitHub's machines.
  */
-import { cpSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sleep, startBrowser, startHost, until } from './browser.ts';
@@ -52,6 +53,8 @@ export const OPEN = `(${ON_BOARD} ? 'a puzzle' : ${PANELS}.length ? '"' + (${PAN
 export const DONE = `${BUTTONS}.find((b) => /^(done|close|got it)$/i.test(b.textContent.trim()))`;
 /** The button in a puzzle that opens its menu. */
 export const MENU = `[...document.querySelectorAll('.play button')].find((b) => b.offsetParent && /^(menu|puzzle menu|this puzzle)$/i.test(b.getAttribute('aria-label') ?? ''))`;
+/** The buttons in the panel on top, or on the page, that do not show all of their words. */
+export const CUT_OFF = `${BUTTONS}.filter((b) => [b, ...b.querySelectorAll('*')].some((it) => it.clientWidth > 2 && /hidden|clip/.test(getComputedStyle(it).overflowX) && it.scrollWidth > it.clientWidth + 1)).map((b) => b.textContent.trim())`;
 /** Every unfinished game in storage. Kakuro keeps them in one table, the others one by one. */
 export const KEPT = `Object.keys(localStorage).filter((k) => k.startsWith('${prefix}:v1:save')).flatMap((k) => { const v = JSON.parse(localStorage[k]); return v?.puzzle ? [v] : Object.values(v ?? {}); })`;
 export const RESULTS = `Object.values(JSON.parse(localStorage['${prefix}:v1:history'] ?? '{}')).filter((r) => r.finished && (r.bestMs ?? r.bestTimeMs ?? r.bestScore)).length`;
@@ -66,6 +69,13 @@ export const HARMLESS = ['Skip tutorial', 'Choose a level', 'Got it', 'Skip', 'C
 
 export const folder = mkdtempSync(join(tmpdir(), 'dandoku-kit-play-'));
 cpSync(dist, join(folder, game.slug), { recursive: true });
+if (process.env.LETTERS === 'wide') {
+  const assets = join(folder, game.slug, 'assets');
+  for (const name of readdirSync(assets).filter((file) => file.endsWith('.css'))) {
+    const css = readFileSync(join(assets, name), 'utf8');
+    writeFileSync(join(assets, name), css.replace(/(--font-ui:)[^;}]+/g, '$1Verdana,sans-serif').replace(/(--font-mono:)[^;}]+/g, '$1Courier New,monospace'));
+  }
+}
 export const host = await startHost();
 host.root = folder;
 export const browser = await startBrowser();

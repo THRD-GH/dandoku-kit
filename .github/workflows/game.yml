@@ -23,36 +23,29 @@ permissions:
   contents: read
 
 jobs:
-  # As dandoku.com builds it, with the same Node. The build starts with the check of
-  # the kit's files and goes over the types.
-  build:
+  # One machine for all of it. A second one would first have to be set up like this one.
+  test:
     runs-on: ubuntu-latest
+    # Without a limit, a test that hangs would go on for six hours.
+    timeout-minutes: 10
+    # After another push nobody needs this one's result any more.
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
     steps:
+      # As dandoku.com builds it, with the same Node. The build starts with the check of
+      # the kit's files and goes over the types.
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       - run: npm run build
       - run: npm test --if-present
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist
-          retention-days: 3
 
-  # What all the games promise, played in Chrome on a phone, a small phone and a
-  # laptop. The script comes from the version of the kit that the game is on.
-  play:
-    needs: build
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        size: [390x844, 320x568, 1366x650]
-    steps:
-      - uses: actions/checkout@v7
+      # What all the games promise, played in Chrome. The script comes from the version of
+      # the kit that the game is on.
       - id: lock
         run: echo "commit=$(jq -r .commit kit.lock.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
@@ -60,13 +53,23 @@ jobs:
           repository: THRD-GH/dandoku-kit
           ref: ${{ steps.lock.outputs.commit }}
           path: kit
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: dist
-      - run: node kit/tests/play.ts dist
-        env:
-          SIZE: ${{ matrix.size }}
+      # Side by side. That can make a page slow, and a slow page can pass for a fault, so
+      # a size that fails is tried once more by itself.
+      - name: Play it on a phone, a small phone and a laptop
+        run: |
+          sizes="390x844 320x568 1366x650"
+          play() { SIZE=$1 node kit/tests/play.ts dist; }
+          for size in $sizes; do
+            play $size > $size.txt 2>&1 && touch $size.passed &
+          done
+          wait
+          for size in $sizes; do
+            echo "::group::$size: $([ -f $size.passed ] && echo passed || echo FAILED)"
+            cat $size.txt
+            echo "::endgroup::"
+          done
+          for size in $sizes; do
+            [ -f $size.passed ] && continue
+            echo "::warning::$size failed beside the others and is tried once more by itself"
+            play $size
+          done

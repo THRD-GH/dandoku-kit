@@ -26,16 +26,20 @@ export function whenNotStored(show: (words: string) => void): void {
 
 /** Store something. False if the browser would not have it. The game goes on, and the player is told. */
 export function write(key: string, value: unknown): boolean {
+  let stored = true;
   try {
     localStorage.setItem(key, JSON.stringify(value));
-    return true;
   } catch {
-    if (tell && Date.now() - told > AGAIN) {
-      told = Date.now();
-      tell("This is not being saved. The browser's storage is full or switched off.");
-    }
-    return false;
+    stored = false;
   }
+  // Where the browser refuses to store anything, build/page.ts has put something in its
+  // place. That holds everything, but only for as long as the page is open.
+  const lost = !stored || (localStorage as { onlyForNow?: boolean }).onlyForNow;
+  if (lost && tell && Date.now() - told > AGAIN) {
+    told = Date.now();
+    tell("This is not being saved. The browser's storage is full or switched off.");
+  }
+  return stored;
 }
 
 /**

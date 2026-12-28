@@ -8,8 +8,9 @@
  * - A title, a line and a picture for when a link to the game is shared.
  * - A short script that runs before anything is drawn. It gives the page the colours
  *   it had the last time, where it used to open in others for up to three seconds.
- *   And if the game does not start, it says so and offers a way out, where there used
- *   to be an empty page.
+ *   If the game does not start, it says so and offers a way out, where there used
+ *   to be an empty page. And in a browser that stores nothing the game can still be
+ *   played, for as long as the page is open.
  *
  * The rest comes from the page itself: its title, its description, the theme on
  * <html data-theme> and the colour in <meta name="theme-color"> that a new player
@@ -72,6 +73,25 @@ const SCRIPT = `
 var page = document.documentElement;
 var started = false;
 var shown = false;
+
+// A browser that has been told to store nothing refuses every question about its
+// storage, and a game stops at the first one. So it gets a shelf in its place, which
+// lasts as long as the page. By the last line web/stored.ts knows what to tell the player.
+function Shelf() {}
+Shelf.prototype = {
+  getItem: function (key) { return this.hasOwnProperty(key) ? this[key] : null; },
+  setItem: function (key, value) { this[key] = String(value); },
+  removeItem: function (key) { delete this[key]; },
+  clear: function () { Object.keys(this).forEach(this.removeItem, this); },
+  key: function (i) { return Object.keys(this)[i] || null; },
+  get length() { return Object.keys(this).length; },
+  onlyForNow: true
+};
+try {
+  localStorage.length;
+} catch (e) {
+  Object.defineProperty(window, 'localStorage', { value: new Shelf(), configurable: true });
+}
 
 function wear(theme, colour) {
   page.setAttribute('data-theme', theme);

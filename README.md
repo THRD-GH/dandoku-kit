@@ -11,8 +11,9 @@ game until that game takes a newer one.
 | `build/service-worker.ts` | Writes `dist/sw.js` after a build, so that the game opens without a connection. |
 | `build/stamp.ts` | The commit and time a game shows as its build. |
 | `build/kit.ts` | Takes a version of the kit into a game, and checks the copy that is there. |
-| `build/page.ts`, `web/page.ts` | The head of the page: its colours before anything is drawn, the card for a shared link, and what is said if the game does not start. |
+| `build/page.ts`, `web/page.ts` | The head of the page: its colours before anything is drawn, the card for a shared link, and what is said if the game does not start. Makes a game playable in a browser that stores nothing. |
 | `web/taps.ts` | Taps, double taps and holds, with fingers, a mouse or the keyboard. A tap that changes the screen presses nothing on the new one. |
+| `web/keys.ts` | The digit a key stands for, and whether Shift is held with it, which Windows hides on the number pad. |
 | `web/panels.ts` | Panels over the page, a question before something that cannot be taken back, and short messages. Needs `web/dom.ts` and `web/taps.ts`. |
 | `web/back.ts` | The Back button closes the panel on top, then leaves the puzzle, and only from the main page the game. Needs `web/panels.ts`. |
 | `web/making.ts` | Has puzzles made in a worker, and stops when nobody waits for one any more. |
@@ -30,20 +31,21 @@ Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 `src/kit/`. A game takes the ones it uses.
 
 Killer and Sudoku Variants use them all. Solduku counts no days in a row, has no
-backgrounds, and finds the place for its panels in its own way. Kakuro has its own hints.
+backgrounds, needs no Shift for its digits, and finds the place for its panels in its own
+way. Kakuro has its own hints.
 
 ## Taking a version into a game
 
 In the game's own folder:
 
 ```
-node tools/kit/kit.ts take v5
+node tools/kit/kit.ts take v6
 ```
 
 This replaces the game's kit files, updates `kit.lock.json` and says which files
 changed. Look in [CHANGES.md](CHANGES.md) for anything else to do, then build,
 test and commit as usual. To start using another file, name it as well:
-`take v5 web/dom.ts`. A folder with a checkout of the kit works as well, to try a
+`take v6 web/dom.ts`. A folder with a checkout of the kit works as well, to try a
 version before it is on GitHub: `take ../dandoku-kit`.
 
 Every build starts with `node tools/kit/kit.ts check`. It needs no connection,
@@ -54,7 +56,7 @@ and it stops the build if a kit file in the game is not as it was released.
 A game without the kit runs the same command from a checkout of this repo:
 
 ```
-node ../dandoku-kit/build/kit.ts take v5 build/service-worker.ts build/stamp.ts build/page.ts
+node ../dandoku-kit/build/kit.ts take v6 build/service-worker.ts build/stamp.ts build/page.ts
 ```
 
 Then it needs a few small edits.
@@ -156,7 +158,8 @@ answerWith((id: PuzzleId) => generatePuzzle(id.variants, id.level, id.number));
 `callOff()`. `prepare` is for the puzzle that comes next.
 
 What a game keeps on the device goes through `read` and `write`. At the start it says how
-a player is told that there is no room, and asks the browser not to clear anything away:
+a player is told that something is not being saved, and asks the browser not to clear
+anything away:
 
 ```ts
 import { askToKeep, whenNotStored } from './kit/stored.ts';
@@ -164,6 +167,11 @@ import { askToKeep, whenNotStored } from './kit/stored.ts';
 whenNotStored((words) => toast(words, 5000));
 askToKeep();
 ```
+
+Some players have told their browser to store nothing, and then it refuses every question
+about its storage. For them the script in the head of the page puts something in the place
+of `localStorage` that lasts as long as the page. The game needs to do nothing for it, and
+`write` tells the player.
 
 `saveFile` hands the player a backup. `openBackup` takes one in. It checks which game the
 file is from, by the same `app` as in `vite.config.ts`, and the game's own `importBackup`
@@ -217,6 +225,19 @@ import { bindTap, screenChanged } from '../kit/taps.ts';
 const digitOf = (node: Element) => Number(node.closest<HTMLElement>('[data-digit]')?.dataset.digit ?? -1);
 bindTap(pad, { onTap: (digit) => this.enter(digit), onLong: (digit) => this.mark(digit) }, digitOf);
 ```
+
+Keys are the game's own, apart from the digits:
+
+```ts
+import { digitKey } from '../kit/keys.ts';
+
+const pressed = digitKey(event);
+if (pressed?.shift) this.answer(pressed.digit);
+else if (pressed) this.mark(pressed.digit);
+```
+
+Take Shift from there and not from the event. With Num Lock on, Windows turns Shift and a
+digit on the number pad into an arrow, and says that Shift is up.
 
 Call `screenChanged()` at the end of what brings up another page, so that a second tap in
 the same place presses nothing on it. Not when the same page is only drawn again.
@@ -287,22 +308,27 @@ open twice. In the game's own folder, after a build:
 node ../dandoku-kit/tests/play.ts dist
 ```
 
-It finds out by itself which game it is, uses one browser and takes about two minutes:
+It finds out by itself which game it is, uses one browser and takes about two and a half minutes:
 
 | Case | What has to hold |
 |---|---|
 | `untouched` | A puzzle opened and left without an entry is not kept. |
+| `readable` | No word on a button is cut off, on any page or panel. In Windows' contrast mode the board keeps its colours. |
+| `keys` | Shift and a digit gives the answer, from the number pad as well. |
 | `closed` | A page that is closed still puts its time down. |
 | `finished` | The finished board can be looked at again until another puzzle is started. |
 | `twice` | Played on in a second tab: the first takes it in and overwrites nothing. |
 | `solved` | Solved in a second tab: no other tab offers it, brings it back or loses the result. |
 | `full` | No room in the browser's storage: the entries stay on the board. |
+| `blocked` | A browser that stores nothing: the game can be played all the same, and says that it is not being saved. |
 | `hurried` | A second tap in the same place, right after a page has come up or a panel was closed with its own button, does nothing. Any other press answers at once, and so does the second of two taps beside a panel. |
 | `back` | Back closes the panel on top, then leads from the puzzle to the main page, and only from there out of the game. |
 | `opens` | The page opens in the colours it had last. If the game does not start it says so, and the copy of the games it saves can be brought back. |
 
 `play.ts dist twice,full` tries only those two, and `SIZE=1366x650` uses another
-window. The game's agent runs it once on the last commit, before saying it is done. If a
+window. The letters on GitHub's machines are wider than those of Windows or a phone, and
+what fits here can be cut off there: `LETTERS=wide` shows it before the push. The game's
+agent runs it once on the last commit, before saying it is done. If a
 new promise is made for all four games, it gets a case here instead of a script in each.
 
 For a change that nobody should notice, such as another way of taking a tap, there is a
@@ -322,8 +348,10 @@ Both scripts want the machine to themselves: with another test running, a slow p
 for a fault.
 
 On GitHub, [game.yml](.github/workflows/game.yml) does the same as `play.ts` after every push to a
-game, in three sizes of window, together with the game's own tests. The few lines a game
-needs for it are at the top of that file.
+game, in three sizes of window side by side, together with the game's own tests. It is one
+job, because GitHub counts every job as full minutes. The few lines a game needs for it are
+at the top of that file. All the games use the one on `main` here, so a change to it is best
+tried first on a branch of the kit, with `workflow_dispatch`.
 
 ## Changing the kit
 

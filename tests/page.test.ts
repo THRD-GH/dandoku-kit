@@ -21,8 +21,8 @@ const HTML = `<!doctype html>
 `;
 const KILLER = { slug: 'killer', prefix: 'ks', app: 'killer-sudoku' };
 
-/** Enough of a page to run the script in the head of it. */
-function open(stored: Record<string, unknown> = {}, options = KILLER, old = false) {
+/** Enough of a page to run the script in the head of it. With `refuses`, the browser has been told to store nothing. */
+function open(stored: Record<string, unknown> = {}, options = KILLER, { old = false, refuses = false } = {}) {
   const script = /<script>([\s\S]+?)<\/script>/.exec(pageWith(HTML, options))?.[1] ?? '';
   const attributes: Record<string, string> = { 'data-theme': 'day', colour: '#f4efe5' };
   const node = (tag: string): Record<string, unknown> => ({ tag, style: {}, children: [], setAttribute() {}, appendChild(child: unknown) { (this.children as unknown[]).push(child); }, click() { files.push(this.href as Blob); } });
@@ -56,6 +56,7 @@ function open(stored: Record<string, unknown> = {}, options = KILLER, old = fals
     Blob,
   };
   window.window = window;
+  if (refuses) Object.defineProperty(window, 'localStorage', { configurable: true, enumerable: true, get() { throw new DOMException('Access is denied for this document.', 'SecurityError'); } });
   vm.createContext(window);
   if (old) vm.runInContext('delete Object.hasOwn', window);
   vm.runInContext(script, window);
@@ -71,6 +72,8 @@ function open(stored: Record<string, unknown> = {}, options = KILLER, old = fals
     rejects: (reason: unknown) => listeners.unhandledrejection({ reason }),
     /** The window as the script sees it, which is not the same object out here. */
     window: vm.runInContext('window', window),
+    /** Run something in the page, as the game would. */
+    does: (code: string): unknown => vm.runInContext(code, window),
     /** Let the time pass that the page gives a game. */
     wait: (limit: number) => timers.splice(0).filter(({ after }) => after <= limit).forEach(({ run, why }) => run(why)),
     says: () => parts().map((part) => part.textContent as string),
@@ -92,7 +95,7 @@ test('the script stands after the colour it changes and before the stylesheet', 
   const html = pageWith(HTML, KILLER);
   const order = ['name="theme-color"', '<script>', 'rel="stylesheet"'].map((part) => html.indexOf(part));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  assert.ok(html.length - HTML.length < 5500, `${html.length - HTML.length} characters more`);
+  assert.ok(html.length - HTML.length < 6000, `${html.length - HTML.length} characters more`);
 });
 
 test('a page that lacks something is not built', () => {
@@ -107,6 +110,30 @@ test('the page opens in the colours it had last, and in the default ones the fir
   assert.deepEqual(first.attributes, { 'data-theme': 'night', colour: '#111c2b' });
   assert.deepEqual(open(first.localStorage).attributes, { 'data-theme': 'night', colour: '#111c2b' });
   assert.equal(open({ 'ks:v1:look': 'broken' }).attributes['data-theme'], 'day');
+});
+
+test('a browser that stores nothing: what the game stores is there until the page is closed', () => {
+  const it = open({}, KILLER, { refuses: true });
+  assert.equal(it.does(`localStorage.getItem('ks:v1:save:1-1')`), null);
+  it.does(`localStorage.setItem('ks:v1:save:1-1', '{"id":1}'); localStorage.setItem('ks:v1:days', 7); localStorage.setItem('kk:v1:days', '[]')`);
+  assert.equal(it.does(`localStorage.getItem('ks:v1:save:1-1')`), '{"id":1}');
+  assert.equal(it.does(`localStorage.getItem('ks:v1:days')`), '7', 'as text, like everything in there');
+  // Both ways in which the games go through the keys.
+  assert.equal(it.does(`Object.keys(localStorage).join()`), 'ks:v1:save:1-1,ks:v1:days,kk:v1:days');
+  assert.equal(it.does(`Array.from({ length: localStorage.length + 1 }, (_, i) => localStorage.key(i)).join()`), 'ks:v1:save:1-1,ks:v1:days,kk:v1:days,');
+  assert.equal(it.does('localStorage.onlyForNow'), true, 'by this web/stored.ts knows that the player has to be told');
+  it.does(`localStorage.removeItem('ks:v1:days')`);
+  assert.equal(it.does(`localStorage.getItem('ks:v1:days')`), null);
+
+  it.head.look('night', '#111c2b');
+  assert.equal(it.attributes['data-theme'], 'night');
+  it.head.rescue('TypeError: x');
+  it.press('Clear unfinished games');
+  assert.equal(it.does(`Object.keys(localStorage).join()`), 'kk:v1:days,ks:v1:look', 'the page for a game that does not start works as well');
+  it.does('localStorage.clear()');
+  assert.equal(it.does('localStorage.length'), 0);
+
+  assert.equal(open().does('localStorage.onlyForNow'), undefined, 'and any other browser keeps its own');
 });
 
 test('files that do not arrive: said after a moment, with nothing to clear', () => {
@@ -206,7 +233,7 @@ test('the copy has the form of the other games too', async () => {
 });
 
 test('a browser that is too old is told so', () => {
-  const it = open({ 'ks:v1:save:4-12': {} }, KILLER, true);
+  const it = open({ 'ks:v1:save:4-12': {} }, KILLER, { old: true });
   it.fails({ target: it.window, filename: 'https://dandoku.com/killer/assets/index-1.js', message: "Uncaught SyntaxError: Unexpected token '{'" });
   it.wait(500);
   assert.deepEqual(it.says().slice(1), ['This browser is too old for it. Update the browser, or the phone, and try again. Your games are still on this device.', 'Try again']);

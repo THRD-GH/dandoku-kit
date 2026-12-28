@@ -98,6 +98,10 @@ async function offerReload({ later = '', reload = '' }: NoticeOptions): Promise<
 
 // --------------------------------------------------------------- asking for one
 
+/** The game's worker, if it has one. A browser that has been told to store nothing refuses even the question. */
+const itsWorker = async (): Promise<ServiceWorkerRegistration | undefined> =>
+  navigator.serviceWorker?.getRegistration().catch(() => undefined);
+
 /**
  * What asking came to: a new version is on its way or here, this is the latest,
  * the site did not answer, or there is no worker and so nothing to update.
@@ -114,8 +118,7 @@ export type UpdateCheck = 'updating' | 'current' | 'offline' | 'none';
  * by the time the page is loaded again.
  */
 export async function checkForUpdate(): Promise<UpdateCheck> {
-  if (!('serviceWorker' in navigator)) return 'none';
-  const registration = await navigator.serviceWorker.getRegistration();
+  const registration = await itsWorker();
   if (!registration) return 'none';
 
   const worker = await updateFrom(registration);
@@ -157,7 +160,7 @@ export async function updateFrom(registration: ServiceWorkerRegistration | undef
  */
 export async function whenUpdateLands(then: () => void, waitMs = 12_000): Promise<void> {
   restarting = true;
-  const registration = await navigator.serviceWorker?.getRegistration();
+  const registration = await itsWorker();
   // Nothing on its way: the worker is new already, and only the page is behind.
   if (!registration || !(registration.installing || registration.waiting)) {
     then();

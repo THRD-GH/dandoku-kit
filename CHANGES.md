@@ -3,11 +3,49 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
-## Next
+## v6
 
-Nothing for a game to do. `tests/compare.ts` presses every button of a game in two builds of
-it and says where they differ. What it shares with `tests/play.ts` is in `tests/player.ts`.
-The case `back` of `tests/play.ts` is tried in every game now.
+What a fourth look at the games found, where one repair does for all of them.
+
+- `build/page.ts` and `web/stored.ts`: a game can be played in a browser that has been told
+  to store nothing. Three of the four did not start there: the browser refuses every
+  question about its storage, and they stopped at the first one. Now the page puts something
+  in its place that lasts as long as the page, and the player is told that nothing is
+  being saved.
+- `web/keys.ts`: the digit a key stands for, and whether Shift is held with it. With Num
+  Lock on, Windows turns Shift and a digit on the number pad into an arrow. In two games
+  that moved the cell, and in one it made a small mark, where Help promises the answer.
+- `web/updates.ts`: asking for a new version gets an answer in such a browser too.
+
+Beside the files:
+
+- `tests/play.ts` has three new cases. `readable`: no word on a button is cut off, on any
+  page or panel, and Windows' contrast mode leaves the board its colours. `keys`: Shift and
+  a digit, with both sorts of digit keys. `blocked`: a browser that stores nothing. The case
+  `back` is tried in every game now. `LETTERS=wide` gives the page letters as wide as
+  GitHub's, so that a word that is cut off only there is found before the push.
+- `tests/compare.ts` presses every button of a game in two builds of it and says where they
+  differ. What it shares with `tests/play.ts` is in `tests/player.ts`.
+- `.github/workflows/game.yml` tests a game on one machine and not on four, stops when
+  another push has made it needless, and never runs longer than ten minutes. There is one
+  version of Node everywhere, 26.
+
+What a game has to do:
+
+1. Take the files. Solduku leaves out `web/keys.ts`.
+
+   ```
+   node tools/kit/kit.ts take v6 web/keys.ts
+   ```
+
+2. Digits: use `digitKey` in the place of the game's own `digitOf`, and its `shift` in the
+   place of the event's.
+3. Contrast mode: `:root { forced-color-adjust: none; }` in the stylesheet. Without it
+   Windows takes the colours away, and with them the squares of a board, the picked cell
+   and the icons.
+4. Storage: nothing. What a game wrote to `localStorage` without asking first is safe now.
+5. The game's own `deploy.yml`, for the old address: started by hand only, with
+   `node-version: 26` and `timeout-minutes: 10`. That address only sends players on.
 
 ## v5
 

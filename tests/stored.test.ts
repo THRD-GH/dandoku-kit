@@ -6,6 +6,7 @@ process.env.TZ = 'Europe/Zurich';
 
 const store = new Map<string, string>();
 let room = true;
+let onlyForNow: true | undefined;
 const agent = { userAgent: '', asked: 0 };
 Object.assign(globalThis, {
   localStorage: {
@@ -15,6 +16,9 @@ Object.assign(globalThis, {
       store.set(key, value);
     },
     removeItem: (key: string) => store.delete(key),
+    get onlyForNow() {
+      return onlyForNow;
+    },
   },
 });
 Object.defineProperty(globalThis, 'navigator', {
@@ -32,6 +36,7 @@ const { dayNumber, daysWith } = await import('../web/days.ts');
 test.beforeEach(() => {
   store.clear();
   room = true;
+  onlyForNow = undefined;
 });
 
 test('what is written can be read, and what cannot be read is as good as nothing', () => {
@@ -53,6 +58,18 @@ test('a player whose browser has no room is told so, but not at every move', (t)
   t.mock.timers.tick(11 * 60_000);
   write('ks:v1:save', 6);
   assert.equal(said.length, 2);
+
+  // The page has put something in the place of a storage that the browser refuses.
+  t.mock.timers.tick(11 * 60_000);
+  room = true;
+  onlyForNow = true;
+  assert.equal(write('ks:v1:save', 7), true, 'the game can go on with it');
+  assert.equal(read('ks:v1:save', 0), 7);
+  assert.equal(said.length, 3, 'but it will be gone with the page, so the player is told');
+  onlyForNow = undefined;
+  t.mock.timers.tick(11 * 60_000);
+  write('ks:v1:save', 8);
+  assert.equal(said.length, 3);
 });
 
 test('the browser is asked to keep it all, except the one that would ask the player', () => {
