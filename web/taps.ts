@@ -41,6 +41,13 @@ export interface TapOptions {
    * scroll, and the next digit would go into the cell before.
    */
   tapOnDown?: boolean;
+  /**
+   * For what is typed on in a hurry. The browser takes a finger that slides 8 px for a
+   * scroll, and the press away with it, so it is told that nothing scrolls from here. And
+   * a tap counts as soon as the other thumb comes down: a digit goes into the cell that
+   * was picked when it was typed, not into the next one. Not for anything in a list.
+   */
+  quick?: boolean;
 }
 
 const LONG_MS = 450;
@@ -50,6 +57,8 @@ const DOUBLE_TAP_MS = 400;
 const DOUBLE_CLICK_MS = 900;
 /** A finger rolls a little as it lifts. Further than this, and it was moved on purpose. */
 const SLID_PX = 10;
+/** A hurried finger slides as it lifts. Further than this, and off the key, is a swipe. */
+const SWIPE_PX = 48;
 /** The browser's click comes straight after the finger. A later one is from a key or a screen reader. */
 const CLICK_MS = 1000;
 /** Nobody presses a key this soon after a finger has lifted. */
@@ -72,6 +81,8 @@ interface Press {
   slow: boolean;
   /** Another finger has come down on the same control since. */
   joined: boolean;
+  /** Have the tap now. The next finger is about to do something. */
+  hurry?: (at: number) => void;
 }
 
 /** The fingers that are down on a control, by pointerId. */
@@ -138,6 +149,8 @@ if (typeof window !== 'undefined') {
     (e) => {
       const at = when(e);
       forget(e.pointerId);
+      // What the other thumb is still on was pressed before this, and comes before it.
+      for (const press of [...presses.values()]) press.hurry?.(at);
       lastPointer = at;
       lastDown = { x: e.clientX, y: e.clientY };
       const again = spent !== null && at <= spent.until && Math.hypot(e.clientX - spent.x, e.clientY - spent.y) <= SECOND_TAP_PX;
@@ -197,11 +210,25 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
     return under !== null && control.contains(under) ? indexOf(under) : -1;
   };
 
+  /** Gone too far for a tap, and to something else. The browser would have made a scroll of it. */
+  const swiped = (press: Press): boolean =>
+    opts.quick === true && !opts.forgiveDrift && Math.hypot(press.at.x - press.from.x, press.at.y - press.from.y) > SWIPE_PX && partUnder(press) !== press.index;
+
   const double = (index: number): void => {
     taps.length = 0;
     const { doubleTap = true } = opts;
     if (typeof doubleTap === 'function' ? doubleTap() : doubleTap) (opts.onDouble ?? opts.onLong)?.(index);
   };
+
+  const tap = (index: number, at: number): void => {
+    const before = taps.at(-1);
+    taps.push({ index, at });
+    if (taps.length > 2) taps.shift();
+    opts.onTap?.(index);
+    if (before?.index === index && at - before.at < DOUBLE_TAP_MS) double(index);
+  };
+
+  if (opts.quick) control.style.touchAction = 'none';
 
   control.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -221,6 +248,13 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
       if (!press.joined && partUnder(press) === index) opts.onLong?.(index);
     }, opts.longMs ?? LONG_MS);
     if (opts.tapOnDown) opts.onTap?.(index);
+    else if (opts.quick) {
+      press.hurry = (at) => {
+        if (press.slow || swiped(press)) return;
+        forget(e.pointerId);
+        tap(index, at);
+      };
+    }
   });
 
   control.addEventListener('pointerup', (e) => {
@@ -236,9 +270,10 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
     // Where it lifted, or where it began if it lifted on a gap between two keys. Held and then
     // moved, it means the place it has come to, or nothing if that is outside.
     press.at = { x: e.clientX, y: e.clientY };
-    const part = indexOf(e.target as Element);
+    // A hurried finger means what it came down on, even if that has been drawn anew since.
+    const part = opts.quick && e.pointerType !== 'mouse' ? press.index : indexOf(e.target as Element);
     const index = press.slow ? partUnder(press) : part >= 0 ? part : press.index;
-    if (index < 0 || (index !== press.index && !opts.forgiveDrift)) return;
+    if (index < 0 || (index !== press.index && !opts.forgiveDrift) || swiped(press)) return;
 
     if (opts.tapOnDown) {
       // It has had its tap. The cursor follows a finger that slid, but not away from
@@ -247,12 +282,7 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
       return;
     }
 
-    const at = when(e);
-    const before = taps.at(-1);
-    taps.push({ index, at });
-    if (taps.length > 2) taps.shift();
-    opts.onTap?.(index);
-    if (before?.index === index && at - before.at < DOUBLE_TAP_MS) double(index);
+    tap(index, when(e));
   });
 
   control.addEventListener('pointerleave', (e) => {

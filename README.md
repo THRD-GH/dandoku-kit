@@ -237,6 +237,11 @@ const digitOf = (node: Element) => Number(node.closest<HTMLElement>('[data-digit
 bindTap(pad, { onTap: (digit) => this.enter(digit), onLong: (digit) => this.mark(digit) }, digitOf);
 ```
 
+Add `quick: true` to what is typed on in a hurry, such as the digits. Nothing scrolls from
+there, so a finger may slide as it lifts, and a tap counts as soon as the other thumb comes
+down: a digit goes into the cell that was picked when it was typed. Leave it out for
+anything in a list, and for enough of a page that has to scroll in a low window.
+
 Keys are the game's own, apart from the digits:
 
 ```ts
@@ -319,7 +324,7 @@ open twice. In the game's own folder, after a build:
 node ../dandoku-kit/tests/play.ts dist
 ```
 
-It finds out by itself which game it is, uses one browser and takes about two and a half minutes:
+It finds out by itself which game it is, uses one browser and takes about three minutes:
 
 | Case | What has to hold |
 |---|---|
@@ -333,6 +338,7 @@ It finds out by itself which game it is, uses one browser and takes about two an
 | `full` | No room in the browser's storage: the entries stay on the board. |
 | `blocked` | A browser that stores nothing: the game can be played all the same, and says that it is not being saved. |
 | `hurried` | A second tap in the same place, right after a page has come up or a panel was closed with its own button, does nothing. Any other press answers at once, and so does the second of two taps beside a panel. |
+| `typed` | Fast play loses nothing: a finger may slide as it lifts, and the next one come down before that. A swipe across the keys does nothing. |
 | `back` | Back closes the panel on top, then leads from the puzzle to the main page, and only from there out of the game. |
 | `opens` | The page opens in the colours it had last. If the game does not start it says so, and the copy of the games it saves can be brought back. |
 

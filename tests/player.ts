@@ -137,6 +137,16 @@ export async function open(device: string) {
       for (const type of ['mousePressed', 'mouseReleased']) await tab.raw('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
     }
   };
+  /** The fingers that are down, for two thumbs at once or one that slides. */
+  const down = new Map<number, { x: number; y: number; id: number }>();
+  /** Where this finger is now, or null as it lifts. */
+  const finger = async (id: number, at: { x: number; y: number } | null): Promise<void> => {
+    const was = down.get(id);
+    if (at) down.set(id, { ...at, id });
+    else down.delete(id);
+    const type = !at ? 'touchEnd' : was ? 'touchMove' : 'touchStart';
+    await tab.raw('Input.dispatchTouchEvent', { type, touchPoints: at ? [...down.values()] : was ? [was] : [] });
+  };
   const tap = async (element: string): Promise<void> => press(await spot(element));
   /** Twice in the same place, 0.15 s apart, as a hurried finger does it: without waiting for what the first tap brings up. */
   const tapTwice = async (element: string): Promise<{ x: number; y: number }> => {
@@ -160,7 +170,7 @@ export async function open(device: string) {
     tab.read(`(() => { const g = ${KEPT}[0]; return g ? (g.placed ?? g.values).filter((v, i) => v && !(g.puzzle.givens ?? [])[i]).length : null; })()`);
 
   return {
-    tab, key, spot, press, tap, tapTwice, clear, answer, entries, kept, settle,
+    tab, key, spot, press, finger, tap, tapTwice, clear, answer, entries, kept, settle,
     results: (): Promise<number> => tab.read(RESULTS),
     /** How wide the page is, with the first things that stick out if it does not keep to the window. */
     wide: (): Promise<{ page: number; out: string }> =>

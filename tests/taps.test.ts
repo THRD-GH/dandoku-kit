@@ -13,7 +13,7 @@ test.after(() => page.stop());
 /** Longer than a hold, a double tap and the wait after a change of page. */
 const A_WHILE = 600;
 
-/** Three keys with a gap between them, as on a keypad, and four other controls below. */
+/** Three keys with a gap between them, as on a keypad, and other controls below. The last are three keys for a hurry. */
 function controls(): void {
   const { bindTap, el } = kit;
   const app = document.querySelector('#app')!;
@@ -31,6 +31,10 @@ function controls(): void {
   const clock = key('clock', 210, 100);
   bindTap(clock, { onTap: say('tap') });
   app.append(pad, hint, undo, clock);
+
+  const typed = el('div', { style: 'position: absolute; top: 440px; width: 390px; height: 80px' }, key('type1', 10, 10), key('type2', 110, 10), key('type3', 210, 10));
+  bindTap(typed, { onTap: say('type'), onLong: say('hold'), onDouble: say('double'), quick: true }, keyOf);
+  app.append(typed);
 
   // A grid where a tap only picks a cell, and one where it plays a card.
   for (const [name, top] of [['pick', 200], ['play', 320]] as const) {
@@ -242,6 +246,77 @@ test('two fingers on one control', async () => {
   await page.lift(1);
   await page.lift(2);
   assert.deepEqual(await page.log(1), ['pick 3'], 'the cell pressed last stays picked');
+});
+
+test('keys that are typed on in a hurry', async () => {
+  await page.open(controls);
+  const flick = async (where: string, dx: number, dy: number): Promise<string[]> => {
+    const { x, y } = await page.find(where);
+    await page.press(where);
+    for (const part of [0.3, 0.6, 1]) await page.slide({ x: x + part * dx, y: y + part * dy });
+    await page.lift();
+    await sleep(A_WHILE);
+    return page.log();
+  };
+  assert.deepEqual(await flick('#key1', 0, 20), [], 'on other keys the browser takes a short slide for a scroll, and the press away');
+  for (const [dx, dy] of [[0, 20], [0, -20], [20, 0], [-20, 0]]) assert.deepEqual(await flick('#type2', dx, dy), ['type 2'], `slid ${dx}, ${dy} as it lifted`);
+  assert.deepEqual(await flick('#type1', 100, 0), [], 'a swipe to the next key');
+  assert.deepEqual(await flick('#type1', 30, 150), [], 'a swipe away from the keys');
+
+  // With the mouse, off a key is still the way to take a press back.
+  await page.mouse('mousePressed', '#type1');
+  await page.mouse('mouseReleased', '#type2');
+  assert.deepEqual(await page.log(), []);
+});
+
+test('two thumbs that type in a hurry', async () => {
+  await page.open(controls);
+  await page.press('#type1', 1);
+  await page.press('#pick2', 2);
+  assert.deepEqual(await page.log(2), ['type 1', 'pick 2'], 'the digit first, although its finger is still down when the next cell is picked');
+  await page.lift(1);
+  await page.lift(2);
+  await sleep(A_WHILE);
+  assert.deepEqual(await page.log(), [], 'and only once, with no hold after it');
+
+  await page.press('#type1', 1);
+  await page.press('#type3', 2);
+  await page.lift(2);
+  await page.lift(1);
+  assert.deepEqual(await page.log(2), ['type 1', 'type 3'], 'in the order they came down, whichever lifts first');
+
+  await page.press('#type1', 1);
+  assert.deepEqual(await page.log(1), ['hold 1']);
+  await page.press('#pick3', 2);
+  await page.lift(2);
+  await page.lift(1);
+  assert.deepEqual(await page.log(1), ['pick 3'], 'a hold that has gone off is no tap as well');
+
+  // Elsewhere two fingers are how a page is made larger, and that must press nothing.
+  await page.press('#clock', 1);
+  await page.press({ x: 200, y: 700 }, 2);
+  assert.deepEqual(await page.log(), [], 'on any other control nothing counts before the finger lifts');
+  await page.cancel();
+});
+
+test('a card that is drawn anew under the finger', async () => {
+  // A hand of cards. Playing one on the table closes the gap, so every card after it moves up.
+  await page.open(() => {
+    const { bindTap, el } = kit;
+    const hand = [1, 2, 3, 4];
+    const row = el('div', { style: 'position: absolute; top: 200px; width: 390px; height: 80px' });
+    const table = el('div', { id: 'table', style: 'position: absolute; top: 20px; width: 390px; height: 100px; background: #ddd' });
+    const draw = () => row.replaceChildren(...hand.map((card, i) => el('button', { id: `card${card}`, 'data-card': card, style: `left: ${10 + i * 90}px; top: 10px` }, `${card}`)));
+    bindTap(row, { onTap: (card) => void log.push(`card ${card}`), quick: true }, (node) => Number(node.closest('button')?.dataset.card ?? -1));
+    bindTap(table, { onTap: () => { log.push(`played ${hand.shift()}`); draw(); }, quick: true });
+    draw();
+    document.querySelector('#app')!.append(row, table);
+  });
+  await page.press('#table', 1);
+  await page.press('#card3', 2);
+  await page.lift(1);
+  await page.lift(2);
+  assert.deepEqual(await page.log(2), ['played 1', 'card 3'], 'the card the finger came down on, wherever it is by now');
 });
 
 /** A page with one button. Pressing it brings up another page, with a button and a field in the same places. */

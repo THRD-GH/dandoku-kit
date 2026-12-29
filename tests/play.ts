@@ -8,8 +8,8 @@
  *
  *   node ../dandoku-kit/tests/play.ts dist
  *
- * It finds out by itself which game it is, uses one browser and takes about two and a
- * half minutes. The cases:
+ * It finds out by itself which game it is, uses one browser and takes about three
+ * minutes. The cases:
  *
  *   untouched   both pages keep to the window, and a puzzle opened and left without an entry is not kept
  *   readable    no word on a button is cut off, on any page, and the board keeps its colours in Windows' contrast mode
@@ -22,6 +22,7 @@
  *   blocked     a browser that stores nothing: the game can be played all the same, and says that it is not being saved
  *   update      the button in Settings says whether there is a new version, and brings it without losing the puzzle
  *   hurried     a second tap in the same place, after a page has come up or a panel was closed, does nothing
+ *   typed       fast play loses nothing: a finger may slide as it lifts, and the next one come down before that
  *   back        Back closes the panel on top, then leaves the puzzle, and only from the main page the game
  *   opens       in the colours it had last. If it does not start it says so, and gives the player a copy of the games
  *
@@ -32,7 +33,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep, until } from './browser.ts';
-import { ANSWER, BUTTONS, CELLS, CUT_OFF, DONE, FINISHED, HOME, KEPT, MENU, ON_BOARD, OPEN, OUT, PANELS, PRINTED, RESUME, UNTIMED, browser, cards, folder, game, host, icon, nearlySolved, open, settles, width, type Copy } from './player.ts';
+import { ANSWER, BUTTONS, CELLS, CUT_OFF, DONE, FINISHED, FITS, HAND, HOME, KEPT, MENU, ON_BOARD, OPEN, OUT, PANELS, PRINTED, RESUME, UNTIMED, browser, cards, folder, game, host, icon, nearlySolved, open, settles, touch, width, type Copy } from './player.ts';
 
 /** Longer than any run takes. After it the browser is closed, whatever it is doing. */
 const LIMIT = 300_000;
@@ -443,6 +444,94 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(700);
     const quick = await a.tab.read(OPEN);
     say(answers !== '' && quick !== '', `Settings a moment later: ${answers || 'NO ANSWER'}; another button straight after the way out: ${quick || 'NO ANSWER'}`);
+  },
+
+  async typed() {
+    // A mouse does not slide, and has no second thumb.
+    if (!touch) return;
+    const a = await open(await browser.player());
+    await a.go();
+    await a.start();
+    type Spot = Awaited<ReturnType<typeof a.spot>>;
+    /** One finger, that far away by the time it lifts. */
+    const flick = async ({ x, y }: Spot, [dx, dy]: number[]): Promise<void> => {
+      for (const part of [0, 0.3, 0.6, 1]) await a.finger(0, { x: x + part * dx, y: y + part * dy });
+      await a.finger(0, null);
+      await sleep(150);
+    };
+    /** Two thumbs, the second down before the first has lifted. */
+    const both = async (first: Spot, second: Spot): Promise<void> => {
+      await a.finger(1, first);
+      await a.finger(2, second);
+      await a.finger(1, null);
+      await a.finger(2, null);
+      await sleep(150);
+    };
+    const slides = [[0, 20], [0, -20], [20, 0], [-20, 0]];
+    const count = async (what: string, want: number, got: number): Promise<void> => say(got === want, `${what}: ${got} of ${want} counted`);
+
+    if (!cards) {
+      // Every fourth empty cell from the top, and out of the way of what may lie over the foot of the board.
+      const free: number[] = await a.tab.read(`${CELLS}.flatMap((c, i) => (${PRINTED} || ${ANSWER} ? [] : [i])).filter((_, i) => i % 4 === 0).slice(0, 8)`);
+      const cell = (i: number): Promise<Spot> => a.spot(`${CELLS}[${free[i]}]`);
+      const key = (digit: number): Promise<Spot> => a.spot(`[...document.querySelectorAll('.play .key')].find((k) => k.offsetParent && k.textContent.trim().startsWith('${digit}'))`);
+      const shown = (i: number): Promise<string> => a.tab.read(`(() => { const c = ${CELLS}[${free[i]}]; return ${ANSWER}; })()`);
+      let slid = 0;
+      for (const [i, way] of slides.entries()) {
+        await a.press(await cell(i));
+        await flick(await key(i + 1), way);
+        if ((await shown(i)) === String(i + 1)) slid += 1;
+      }
+      await count('digits typed with a finger that slides 20 px as it lifts', 4, slid);
+      await a.press(await cell(4));
+      for (const i of [4, 5, 6]) await both(await key(i + 1), await cell(i + 1));
+      const typed = [await shown(4), await shown(5), await shown(6), await shown(7)];
+      say(typed.join() === '5,6,7,', `5, 6 and 7 typed with one thumb while the other picks the next cell: the cells have ${typed.map((digit) => digit || 'nothing').join(', ')}`);
+      await flick(await key(4), [150, 60]);
+      const swiped = (await shown(7)) !== typed[3];
+      say(!swiped, `a swipe across the keys: ${swiped ? 'A DIGIT WAS TYPED' : 'nothing'}`);
+      return;
+    }
+
+    if (!(await a.tab.read(`${HAND}.length`))) await a.tap(`document.querySelector('.play .deckpile')`);
+    await sleep(700);
+    const card = (i: number): Promise<Spot> => a.spot(`${HAND}[${i}]`);
+    const picked = (): Promise<number> => a.tab.read(`${HAND}.findIndex((c) => c.matches('.sel, .selected'))`);
+    let slid = 0;
+    for (const [i, way] of slides.entries()) {
+      await flick(await card(i), way);
+      if ((await picked()) === i) slid += 1;
+    }
+    await count('cards picked with a finger that slides 20 px as it lifts', 4, slid);
+    /** A card in the hand and a cell it fits, with no card picked. */
+    const pair = async (): Promise<{ at: number; cell: Spot }> => {
+      for (let at = 0; at < (await a.tab.read(`${HAND}.length`)); at++) {
+        if ((await picked()) !== at) await a.tap(`${HAND}[${at}]`);
+        await sleep(450);
+        if (!(await a.tab.read(`Boolean(${FITS})`))) continue;
+        const cell = await a.spot(FITS);
+        await a.tap(`${HAND}[${at}]`);
+        await sleep(450);
+        return { at, cell };
+      }
+      throw new Error('no card in the hand fits anywhere');
+    };
+    const before = await a.entries();
+    const one = await pair();
+    await both(await card(one.at), one.cell);
+    await sleep(400);
+    await a.clear();
+    const two = await pair();
+    await a.press(await card(two.at));
+    await sleep(450);
+    const next = (two.at + 1) % (await a.tab.read(`${HAND}.length`));
+    const name = `(c) => c.textContent.trim() + c.className.replace(/ ?sel(ected)?/, '')`;
+    const want = await a.tab.read(`(${name})(${HAND}[${next}])`);
+    await both(two.cell, await card(next));
+    await sleep(400);
+    const got = await a.tab.read(`(() => { const c = ${HAND}.find((c) => c.matches('.sel, .selected')); return c ? (${name})(c) : 'no card'; })()`);
+    await count('cards put down with two thumbs', 2, (await a.entries()) - before);
+    say(got === want, `the next card, picked before the finger on the board has lifted: ${got === want ? 'that card' : `${got} instead of ${want}`}`);
   },
 
   async back() {

@@ -129,7 +129,9 @@ export async function startBrowser() {
   const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
     '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio',
     // Without these Chrome fetches up to 90 MB for itself into every new profile.
-    '--disable-component-update', '--disable-background-networking', '--disable-features=OptimizationHints', 'about:blank'];
+    '--disable-component-update', '--disable-background-networking', '--disable-features=OptimizationHints',
+    // A phone takes a finger that slides 8 px for a scroll. Chrome on a computer allows 15.
+    '--touch-slop-distance=8', 'about:blank'];
   if (process.env.CI) args.unshift('--no-sandbox');
   const child: ChildProcess = spawn(exe, args, { windowsHide: true, stdio: 'ignore' });
   const gone = new Promise<void>((resolve) => child.once('exit', () => resolve()));

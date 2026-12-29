@@ -3,10 +3,35 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
-## Next
+## v8
 
-Nothing for a game to do.
+Fast play on a phone lost digits. Two things were behind it, and in all four games:
 
+- A finger that slides 8 px, little more than a millimetre, was a scroll to the browser. It
+  took the press away, and the key did nothing.
+- A digit was entered as the finger lifted. If the other thumb had picked the next cell by
+  then, that is where the digit went.
+
+`web/taps.ts` has `quick: true` for what is typed on in a hurry. Nothing scrolls from there,
+a finger may slide as it lifts, and a tap counts as soon as the other thumb comes down. A
+swipe across the keys still does nothing.
+
+What a game has to do:
+
+1. Take the files: `node tools/kit/kit.ts take v8`.
+2. Give `quick: true` to the digits, and to the other keys that are used while digits are
+   being typed: Clear, Undo, Redo. In Solduku that is the board, the cards and the piles.
+   One that listens for a click has to become a `bindTap` first, because a finger that
+   slides makes no click. Leave the buttons beside them as they are: in a very low window
+   the page has to scroll, and that is where a finger can still pull it.
+3. If what is pressed is drawn anew while a finger is on it, as cards are, `indexOf` has to
+   name the thing itself and not its place, which may be another by the time it counts.
+
+Beside the files:
+
+- `tests/play.ts` has a new case, `typed`: a finger that slides, two thumbs, and a swipe.
+- The browser of the tests takes a slide of 8 px for a scroll, as a phone does. It allowed
+  15 until now.
 - `tests/browser.ts` uses Chrome on Windows too, and finds it where it is installed for one
   person only. Until now it took Edge there. Edge tells Windows about its tabs, for Alt+Tab,
   and that made Explorer crash, most likely over the tabs of these tests. To try a game in
