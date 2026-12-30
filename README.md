@@ -242,6 +242,11 @@ there, so a finger may slide as it lifts, and a tap counts as soon as the other 
 down: a digit goes into the cell that was picked when it was typed. Leave it out for
 anything in a list, and for enough of a page that has to scroll in a low window.
 
+Other buttons need nothing. The browser takes a finger that slides 8 px for a scroll and
+drops the press, even where there is nothing to scroll. There `web/taps.ts` gives it back,
+to every `<button>` and `role="switch"` that listens for a click, and to `bindTap` without
+`quick`. If the finger has gone a way in which the page or a list can scroll, it is a scroll.
+
 Keys are the game's own, apart from the digits:
 
 ```ts
@@ -337,8 +342,10 @@ It finds out by itself which game it is, uses one browser and takes about three 
 | `solved` | Solved in a second tab: no other tab offers it, brings it back or loses the result. |
 | `full` | No room in the browser's storage: the entries stay on the board. |
 | `blocked` | A browser that stores nothing: the game can be played all the same, and says that it is not being saved. |
+| `update` | The button in Settings says whether there is a new version, and brings it without losing the puzzle. |
 | `hurried` | A second tap in the same place, right after a page has come up or a panel was closed with its own button, does nothing. Any other press answers at once, and so does the second of two taps beside a panel. |
 | `typed` | Fast play loses nothing: a finger may slide as it lifts, and the next one come down before that. A swipe across the keys does nothing. |
+| `slides` | A finger may slide on every other button in a puzzle too, and on the one that closes the panel it has opened. |
 | `back` | Back closes the panel on top, then leads from the puzzle to the main page, and only from there out of the game. |
 | `opens` | The page opens in the colours it had last. If the game does not start it says so, and the copy of the games it saves can be brought back. |
 

@@ -219,6 +219,25 @@ test('a touch that does not count for the browser adds nothing either', async ()
   await stands('0+', 'after the next tap one does');
 });
 
+test('a press with a finger that slides opens a panel, but does not count for the browser', async () => {
+  await page.open(smallGame);
+  await tap('on');
+  await sleep(450);
+  await page.flick('#ask', 0, 20);
+  await stands('1+', 'there has been a tap before it');
+  await go(-1);
+  await stands('1');
+  // The browser is still counting that tap, but passes over what is added after a Back without another.
+  await sleep(450);
+  await page.flick('#ask', 0, 20);
+  await sleep(200);
+  assert.deepEqual([await where(), await below()], ['1+', 1], 'the first press after a Back');
+  await page.tap({ x: 300, y: 450 });
+  await stands('1+', 'and then a tap');
+  await go(-1);
+  await stands('1');
+});
+
 test('a swipe back that begins beside a panel closes the panel and no more', async () => {
   await page.open(smallGame);
   await tap('on', 'ask');

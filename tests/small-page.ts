@@ -35,6 +35,8 @@ export interface Spot {
 }
 /** A place on the page, or an element by its selector. */
 type Where = Spot | string;
+/** A hurried finger slides a little as it lifts, down, up or to a side. */
+export const WAYS = [[0, 20], [0, -20], [20, 0], [-20, 0]] as const;
 
 export async function smallPage() {
   const folder = mkdtempSync(join(tmpdir(), 'dandoku-kit-page-'));
@@ -119,6 +121,15 @@ export async function smallPage() {
       const landed = touch('touchStart', [point]);
       await sleep(30);
       await Promise.all([landed, touch('touchEnd', [point])]);
+    },
+    /** With a finger that has gone this far by the time it lifts. What came of it, `wait` ms later. */
+    async flick(where: Where, dx: number, dy: number, wait = 100): Promise<string[]> {
+      const { x, y } = await find(where);
+      await page.press({ x, y });
+      for (const part of [0.3, 0.6, 1]) await page.slide({ x: x + part * dx, y: y + part * dy });
+      await page.lift();
+      await sleep(wait);
+      return page.log();
     },
     /** Two taps in a hurry, the second by the clock as well and not once the page is done with the first. */
     async twice(first: Where, second: Where = first): Promise<void> {

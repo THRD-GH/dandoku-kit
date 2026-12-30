@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sleep } from './browser.ts';
-import { smallPage } from './small-page.ts';
+import { WAYS, smallPage } from './small-page.ts';
 
 // These two are in the page. See small-page.ts.
 declare const kit: typeof import('../web/dom.ts') & typeof import('../web/taps.ts');
@@ -250,18 +250,11 @@ test('two fingers on one control', async () => {
 
 test('keys that are typed on in a hurry', async () => {
   await page.open(controls);
-  const flick = async (where: string, dx: number, dy: number): Promise<string[]> => {
-    const { x, y } = await page.find(where);
-    await page.press(where);
-    for (const part of [0.3, 0.6, 1]) await page.slide({ x: x + part * dx, y: y + part * dy });
-    await page.lift();
-    await sleep(A_WHILE);
-    return page.log();
-  };
-  assert.deepEqual(await flick('#key1', 0, 20), [], 'on other keys the browser takes a short slide for a scroll, and the press away');
-  for (const [dx, dy] of [[0, 20], [0, -20], [20, 0], [-20, 0]]) assert.deepEqual(await flick('#type2', dx, dy), ['type 2'], `slid ${dx}, ${dy} as it lifted`);
-  assert.deepEqual(await flick('#type1', 100, 0), [], 'a swipe to the next key');
-  assert.deepEqual(await flick('#type1', 30, 150), [], 'a swipe away from the keys');
+  // Even on a page that has to scroll.
+  await page.run(() => void (document.body.style.height = '2000px'));
+  for (const [dx, dy] of WAYS) assert.deepEqual(await page.flick('#type2', dx, dy, A_WHILE), ['type 2'], `slid ${dx}, ${dy} as it lifted`);
+  assert.deepEqual(await page.flick('#type1', 100, 0, A_WHILE), [], 'a swipe to the next key');
+  assert.deepEqual(await page.flick('#type1', 30, 150, A_WHILE), [], 'a swipe away from the keys');
 
   // With the mouse, off a key is still the way to take a press back.
   await page.mouse('mousePressed', '#type1');

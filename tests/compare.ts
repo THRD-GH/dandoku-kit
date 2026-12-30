@@ -87,7 +87,7 @@ const STATE = `(() => {
 /** Takes off the page which build it is, as "build 219b95b · 26 Dec 2026, 18:44", and how long the player has played. */
 const TIMELESS = `(() => {
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) texts.currentNode.data = texts.currentNode.data.replace(/[0-9a-f]{7}[+]? · [0-9]+ [A-Za-z]+ [0-9]{4}, [0-9]{2}:[0-9]{2}/, 'this one').replace(/[0-9]+:[0-9]{2}/g, (time) => time.replace(/[0-9]/g, '0'));
+  while (texts.nextNode()) texts.currentNode.data = texts.currentNode.data.replace(/[0-9a-f]{7}[+]? · [0-9]+ [A-Za-z]+ [0-9]{4}, [0-9]{2}:[0-9]{2}/, 'this one').replace(/[0-9]+:[0-9]{2}|[(][0-9]+s[)]/g, (time) => time.replace(/[0-9]/g, '0'));
 })()`;
 
 interface Seen {

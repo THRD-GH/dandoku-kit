@@ -87,9 +87,10 @@ export function backWith({ pages, leave }: Pages): () => void {
   for (const type of ['pointerup', 'touchend', 'click', 'keydown'] as const) {
     window.addEventListener(
       type,
-      () => {
+      (e) => {
         // The end of a scroll does not, even if the browser is still counting the tap before it.
-        if (type === 'touchend' && finger === 'taken') return;
+        // Nor does the click for such a finger, which taps.ts makes itself.
+        if (!e.isTrusted || (type === 'touchend' && finger === 'taken')) return;
         finger = 'up';
         touched ||= navigator.userActivation?.isActive ?? true;
         settle();

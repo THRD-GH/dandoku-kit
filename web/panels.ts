@@ -125,7 +125,7 @@ export function openOverlay(build: (close: () => void) => HTMLElement, opts: Pan
   );
   // One of its own buttons has closed it, as the finger lifted or with the click after that.
   // A second tap of that finger would press what was behind it.
-  for (const type of ['pointerup', 'click'] as const) {
+  for (const type of ['pointerup', 'touchend', 'click'] as const) {
     panel.addEventListener(type, () => {
       if (!panel.isConnected) screenChanged();
     });

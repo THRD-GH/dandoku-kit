@@ -120,6 +120,12 @@ test('a second tap on the button that closed a panel presses nothing behind it',
     await page.twice(button, behind);
     await sleep(200);
     assert.deepEqual(await page.log(3), ['+', 'first closed', '-'], button);
+    await ask('first');
+    await sleep(A_WHILE);
+    assert.deepEqual(await page.flick(button, 0, 20, 20), ['+', 'first closed', '-'], `${button}, with a finger that slides`);
+    await page.tap(behind);
+    await sleep(200);
+    assert.deepEqual(await page.log(), [], button);
     await sleep(A_WHILE);
     await page.tap(behind);
     assert.deepEqual(await page.log(1), ['under']);

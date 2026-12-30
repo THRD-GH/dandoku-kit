@@ -23,6 +23,7 @@
  *   update      the button in Settings says whether there is a new version, and brings it without losing the puzzle
  *   hurried     a second tap in the same place, after a page has come up or a panel was closed, does nothing
  *   typed       fast play loses nothing: a finger may slide as it lifts, and the next one come down before that
+ *   slides      it may slide on every other button in a puzzle too, and on the one that closes what that has opened
  *   back        Back closes the panel on top, then leaves the puzzle, and only from the main page the game
  *   opens       in the colours it had last. If it does not start it says so, and gives the player a copy of the games
  *
@@ -33,7 +34,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep, until } from './browser.ts';
-import { ANSWER, BUTTONS, CELLS, CUT_OFF, DONE, FINISHED, FITS, HAND, HOME, KEPT, MENU, ON_BOARD, OPEN, OUT, PANELS, PRINTED, RESUME, UNTIMED, browser, cards, folder, game, host, icon, nearlySolved, open, settles, touch, width, type Copy } from './player.ts';
+import { ANSWER, BUTTONS, CELLS, CUT_OFF, DONE, FINISHED, FITS, HAND, HARMLESS, HOME, KEPT, MENU, ON_BOARD, OPEN, OUT, PANELS, PRINTED, RESUME, UNTIMED, browser, cards, folder, game, host, icon, nearlySolved, open, settles, touch, width, type Copy } from './player.ts';
 
 /** Longer than any run takes. After it the browser is closed, whatever it is doing. */
 const LIMIT = 300_000;
@@ -53,6 +54,16 @@ const settings = async (a: Copy): Promise<void> => {
   await a.tab.read(`(() => { ${BUTTONS}.find((b) => b.textContent.trim() === 'Game')?.click(); })()`);
   await sleep(300);
 };
+type Spot = Awaited<ReturnType<Copy['spot']>>;
+/** One finger, that far away by the time it lifts. */
+const flick = async (a: Copy, { x, y }: Spot, [dx, dy]: number[], before?: () => Promise<void>): Promise<void> => {
+  for (const part of [0, 0.3, 0.6, 1]) await a.finger(0, { x: x + part * dx, y: y + part * dy });
+  await before?.();
+  await a.finger(0, null);
+  await sleep(150);
+};
+/** Little more than a millimetre is enough for the browser to take it for a scroll. This is three. */
+const SLIDES = [[0, 20], [0, -20], [20, 0], [-20, 0]];
 /** The button with these words, clear of the bar at the foot of a panel. */
 const press = async (a: Copy, words: string): Promise<void> => {
   const it = `${BUTTONS}.find((b) => b.textContent.trim() === '${words}')`;
@@ -452,13 +463,6 @@ const cases: Record<string, () => Promise<void>> = {
     const a = await open(await browser.player());
     await a.go();
     await a.start();
-    type Spot = Awaited<ReturnType<typeof a.spot>>;
-    /** One finger, that far away by the time it lifts. */
-    const flick = async ({ x, y }: Spot, [dx, dy]: number[]): Promise<void> => {
-      for (const part of [0, 0.3, 0.6, 1]) await a.finger(0, { x: x + part * dx, y: y + part * dy });
-      await a.finger(0, null);
-      await sleep(150);
-    };
     /** Two thumbs, the second down before the first has lifted. */
     const both = async (first: Spot, second: Spot): Promise<void> => {
       await a.finger(1, first);
@@ -467,7 +471,6 @@ const cases: Record<string, () => Promise<void>> = {
       await a.finger(2, null);
       await sleep(150);
     };
-    const slides = [[0, 20], [0, -20], [20, 0], [-20, 0]];
     const count = async (what: string, want: number, got: number): Promise<void> => say(got === want, `${what}: ${got} of ${want} counted`);
 
     if (!cards) {
@@ -477,9 +480,9 @@ const cases: Record<string, () => Promise<void>> = {
       const key = (digit: number): Promise<Spot> => a.spot(`[...document.querySelectorAll('.play .key')].find((k) => k.offsetParent && k.textContent.trim().startsWith('${digit}'))`);
       const shown = (i: number): Promise<string> => a.tab.read(`(() => { const c = ${CELLS}[${free[i]}]; return ${ANSWER}; })()`);
       let slid = 0;
-      for (const [i, way] of slides.entries()) {
+      for (const [i, way] of SLIDES.entries()) {
         await a.press(await cell(i));
-        await flick(await key(i + 1), way);
+        await flick(a, await key(i + 1), way);
         if ((await shown(i)) === String(i + 1)) slid += 1;
       }
       await count('digits typed with a finger that slides 20 px as it lifts', 4, slid);
@@ -487,7 +490,7 @@ const cases: Record<string, () => Promise<void>> = {
       for (const i of [4, 5, 6]) await both(await key(i + 1), await cell(i + 1));
       const typed = [await shown(4), await shown(5), await shown(6), await shown(7)];
       say(typed.join() === '5,6,7,', `5, 6 and 7 typed with one thumb while the other picks the next cell: the cells have ${typed.map((digit) => digit || 'nothing').join(', ')}`);
-      await flick(await key(4), [150, 60]);
+      await flick(a, await key(4), [150, 60]);
       const swiped = (await shown(7)) !== typed[3];
       say(!swiped, `a swipe across the keys: ${swiped ? 'A DIGIT WAS TYPED' : 'nothing'}`);
       return;
@@ -498,8 +501,8 @@ const cases: Record<string, () => Promise<void>> = {
     const card = (i: number): Promise<Spot> => a.spot(`${HAND}[${i}]`);
     const picked = (): Promise<number> => a.tab.read(`${HAND}.findIndex((c) => c.matches('.sel, .selected'))`);
     let slid = 0;
-    for (const [i, way] of slides.entries()) {
-      await flick(await card(i), way);
+    for (const [i, way] of SLIDES.entries()) {
+      await flick(a, await card(i), way);
       if ((await picked()) === i) slid += 1;
     }
     await count('cards picked with a finger that slides 20 px as it lifts', 4, slid);
@@ -532,6 +535,66 @@ const cases: Record<string, () => Promise<void>> = {
     const got = await a.tab.read(`(() => { const c = ${HAND}.find((c) => c.matches('.sel, .selected')); return c ? (${name})(c) : 'no card'; })()`);
     await count('cards put down with two thumbs', 2, (await a.entries()) - before);
     say(got === want, `the next card, picked before the finger on the board has lifted: ${got === want ? 'that card' : `${got} instead of ${want}`}`);
+  },
+
+  async slides() {
+    // A mouse does not slide.
+    if (!touch) return;
+    const a = await open(await browser.player());
+    /** A puzzle in which every change is counted, but not what changes by itself, such as the clock. */
+    const fresh = async (): Promise<void> => {
+      await a.go();
+      await a.start();
+      await a.tab.read(`(() => {
+        const alone = new Map();
+        window.waiting = true;
+        new MutationObserver((all) => {
+          for (const { target, type, attributeName } of all) {
+            const known = alone.get(target) ?? new Set();
+            alone.set(target, known);
+            if (window.waiting) known.add(type + attributeName);
+            else if (!known.has(type + attributeName)) window.changes += 1;
+          }
+        }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
+      })()`);
+      await sleep(1200);
+      await a.tab.read('void (window.waiting = false)');
+    };
+    /** What changes as a finger lifts, this far from where it came down. */
+    const strike = async (at: Spot, way: number[]): Promise<number> => {
+      await flick(a, at, way, () => a.tab.read('void (window.changes = 0)'));
+      await sleep(150);
+      return a.tab.read('window.changes');
+    };
+    const single = `[...document.querySelectorAll('.play button')].filter((b) => b.offsetParent && !b.disabled && !b.closest('.board, .numpad, .keypad, .hand-row, .free-row'))`;
+    const named = `((b) => (b.getAttribute('aria-label') || b.textContent).trim())`;
+    const closes = `${JSON.stringify(HARMLESS)}.map((name) => ${BUTTONS}.find((b) => b.textContent.trim() === name || b.getAttribute('aria-label') === name)).find(Boolean)`;
+    await fresh();
+    // A page that is higher than a low window has to be pulled, so there up and down is a scroll.
+    const ways = SLIDES.slice((await a.tab.read(`document.documentElement.scrollHeight > innerHeight + 1`)) ? 2 : 0);
+    const names: string[] = await a.tab.read(`${single}.map(${named})`);
+    const lost: string[] = [];
+    const opened: string[] = [];
+    const stuck: string[] = [];
+    for (const [i, name] of names.entries()) {
+      const way = ways[i % ways.length];
+      const at = await a.spot(`${single}.find((b) => ${named}(b) === ${JSON.stringify(name)})`);
+      // If a still finger changes nothing either, there was nothing to do, such as to rub out.
+      if ((await strike(at, way)) === 0 && (await strike(at, [0, 0])) > 0) lost.push(name);
+      const panels = await a.tab.read(`${PANELS}.length`);
+      if (panels > 0 && (await a.tab.read(`Boolean(${closes})`))) {
+        opened.push(name);
+        // Later than a second tap in the same place.
+        await sleep(300);
+        await flick(a, await a.spot(closes), way);
+        await sleep(150);
+        if ((await a.tab.read(`${PANELS}.length`)) >= panels) stuck.push(name);
+      }
+      await a.clear();
+      if (!(await a.tab.read(`${ON_BOARD} && !document.querySelector('.paused')`))) await fresh();
+    }
+    say(names.length > 0 && lost.length === 0, `${names.length} buttons in a puzzle, pressed with a finger that slides 20 px as it lifts: ${lost.length > 0 ? `NO ANSWER from ${lost.join(', ')}` : 'all answered'}`);
+    say(opened.length > 0 && stuck.length === 0, `${opened.length} of them opened a panel, closed in the same way: ${stuck.length > 0 ? `NOT the one from ${stuck.join(', ')}` : 'all closed'}`);
   },
 
   async back() {

@@ -3,6 +3,31 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v9
+
+Every other button lost a press as well if the finger slid 8 px on it: Hint, Check, Pause,
+New, the menus and the buttons in panels. The browser takes such a finger for a scroll, even
+on a page that has nothing to scroll, and then sends no click.
+
+`web/taps.ts` now gives the press back wherever nothing can scroll the way the finger went.
+That holds for every `<button>` and `role="switch"` that listens for a click, on all pages and
+in all panels, and for `bindTap` without `quick`. Where the page or a list can scroll that way
+it still does, and nothing is pressed, also if the finger has gone sideways as well. Two more
+things come with it:
+
+- A button answers although another finger is down. The browser sends no click for either.
+- A hold goes off although the finger has slid a little, if it is still on the button.
+
+What a game has to do is take the files: `node tools/kit/kit.ts take v9`. Its own code stays
+as it is. To the browser a press given back is not a touch, so what needs one stays shut after
+it, and the player presses again: the window for a file, and that for sharing a link.
+
+Beside the files:
+
+- `tests/play.ts` has a new case, `slides`: every button in a puzzle beside the board and the
+  keys, pressed with a finger that slides 20 px, and the panels it opens closed with one.
+- `tests/slides.test.ts` tries the same on a small page, also where the page or a list scrolls.
+
 ## v8
 
 Fast play on a phone lost digits. Two things were behind it, and in all four games:
