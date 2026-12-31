@@ -17,7 +17,10 @@ those files had no room for:
 - The list and the row for backups take a function that asks their question, for a game that
   draws its questions its own way.
 
-What a game has to do: nothing. Without the new options all of it is as it was in v10.
+What "Check for updates" answers stays for 5 seconds. Some of it is too long for the 2.2 of
+other messages.
+
+What a game has to do: nothing. Without the new options all else is as it was in v10.
 
 ## v10
 

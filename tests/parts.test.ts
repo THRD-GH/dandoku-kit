@@ -275,6 +275,9 @@ test('a backup out, and one back in after a question', async () => {
   await tap('Check for updates');
   await sleep(100);
   assert.match(await said(), /^This browser keeps no copy of the game/);
+  // It is a long sentence, so it stays longer than a message does by itself.
+  await sleep(2800);
+  assert.match(await said(), /always has the latest version\.$/);
 });
 
 // ------------------------------------------------------------ unfinished games

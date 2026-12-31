@@ -221,5 +221,5 @@ export const updateRow = (): HTMLElement =>
   settingRow(
     'This app',
     `${buildStamp()}. This asks the site now, and restarts the app if there is a new version.`,
-    el('div', { class: 'tabs' }, button('Check for updates', (it) => void askForUpdate(it, toast))),
+    el('div', { class: 'tabs' }, button('Check for updates', (it) => void askForUpdate(it, (words) => toast(words, 5000)))),
   );
