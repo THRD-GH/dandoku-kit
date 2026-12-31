@@ -236,6 +236,7 @@ test('a backup out, and one back in after a question', async () => {
       kit.dataRow({
         app: 'some-game',
         name: 'Some Game',
+        puzzle: 'deal',
         make: () => ({ app: 'some-game', saves: [] }),
         restore: (data) => {
           const { history, saves, damaged, said } = data as { history: number; saves: number; damaged: number; said?: string };
@@ -261,11 +262,12 @@ test('a backup out, and one back in after a question', async () => {
   await tap('Choose file');
   assert.deepEqual(await page.log(1), ['asks for a file']);
 
-  assert.equal(await bring({ app: 'some-game', history: 12, saves: 1, damaged: 0 }), 'Restored 12 puzzles and 1 game.');
+  assert.equal(await bring({ app: 'some-game', history: 12, saves: 1, damaged: 0 }), 'Restored 12 deals and 1 unfinished game.');
   assert.deepEqual(await page.log(1), ['begins again']);
-  assert.equal(await bring({ app: 'some-game', history: 1, saves: 3, damaged: 2 }), 'Restored 1 puzzle and 3 games. 2 damaged games left out.');
+  assert.equal(await bring({ app: 'some-game', history: 1, saves: 3, damaged: 2 }), 'Restored 1 deal and 3 unfinished games. 2 damaged games were left out.');
+  assert.match(await bring({ app: 'some-game', history: 1, saves: 3, damaged: 1 }), / 1 damaged game was left out\.$/);
   assert.equal(await bring({ app: 'some-game', history: 0, saves: 0, damaged: 0, said: 'Only your settings came back.' }), 'Only your settings came back.');
-  await page.log(2);
+  await page.log(3);
   assert.equal(await bring({ app: 'other' }), 'That backup is from another game, not Some Game.');
   assert.equal(await bring('hello'), 'That is not a Some Game backup.');
   assert.deepEqual(await page.log(), [], 'nothing begins again after a file that is no good');
@@ -347,6 +349,54 @@ test('a game can ask its questions its own way, and leave the time out of the li
   assert.match(first, /^Replace your history, .* \[Choose file\]$/);
   assert.deepEqual(then, ['asks for a file', 'Throw away KAM1-7? [Throw away]', '0 left']);
   assert.deepEqual(await texts('.panel'), [], 'the kit draws no question of its own');
+});
+
+test('all unfinished games are thrown away after one question, right for one and for many', async () => {
+  const show = (count: number): Promise<void> =>
+    open((count) => {
+      // The game's own list, which gets shorter while they go.
+      const games = Array.from({ length: count }, (_, i) => ({
+        name: `K1-${i + 1}`,
+        what: '',
+        question: '',
+        resume: () => {},
+        discard: () => void log.push(`${games.shift()!.name} goes`),
+      }));
+      document.body.append(kit.throwAllAway(() => games, () => log.push(`${games.length} left`)));
+    }, count);
+
+  await show(3);
+  await tap('Throw all away');
+  const rest = 'Best times stay, and puzzles you have not solved go back into the pool.';
+  assert.deepEqual(await texts('.panel p'), [`Throw away all 3 unfinished games? Their progress goes. ${rest}`]);
+  assert.deepEqual(await page.log(), [], 'nothing before the answer');
+  await sleep(A_WHILE);
+  await tap('Throw away');
+  assert.deepEqual([await page.log(4), await texts('.toast')], [['K1-1 goes', 'K1-2 goes', 'K1-3 goes', '0 left'], ['3 games thrown away']]);
+  await sleep(A_WHILE);
+  await tap('Throw all away');
+  assert.deepEqual([await texts('.panel'), await texts('.toast')], [[], ['No unfinished games.']], 'nothing to ask about');
+
+  await show(1);
+  await tap('Throw all away');
+  assert.deepEqual(await texts('.panel p'), [`Throw away the unfinished game? Its progress goes. ${rest}`]);
+  await sleep(A_WHILE);
+  await tap('Throw away');
+  assert.deepEqual([await page.log(2), await texts('.toast')], [['K1-1 goes', '0 left'], ['1 game thrown away']]);
+});
+
+test('the way back to unfinished games, and which had to make room', async () => {
+  await open(() => {});
+  assert.deepEqual(await page.run(() => [kit.resumeWords(['K2-104']), kit.resumeWords(['K2-104', 'K1-7'])]), ['Resume K2-104', '2 unfinished games']);
+  const says = async (...names: string[]): Promise<string[]> => {
+    await page.run((names) => kit.sayRemoved(names, 40), names);
+    return texts('.toast');
+  };
+  assert.deepEqual(await says(), [], 'none had to');
+  const kept = 'Only 40 unfinished games are kept. The oldest';
+  assert.deepEqual(await says('K1-7'), [`${kept}, K1-7, was removed.`]);
+  assert.deepEqual(await says('K1-7', 'K1-9'), [`${kept}, K1-7 and K1-9, were removed.`]);
+  assert.deepEqual(await says('K1-1', 'K1-2', 'K1-3', 'K1-4'), [`${kept} 4 were removed.`], 'no message of many lines');
 });
 
 // ------------------------------------------------------------------- by number

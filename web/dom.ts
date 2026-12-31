@@ -1,4 +1,8 @@
 /** Small helpers for building pages by hand. The games use no framework. */
+import { many } from './words.ts';
+
+// It was here before there was a file for it.
+export { many } from './words.ts';
 
 /** Put in by vite.config.ts, from build/stamp.ts. */
 declare const __BUILD_COMMIT__: string;
@@ -46,12 +50,7 @@ export function setThemeColour(colour: string): void {
   tag.content = colour;
 }
 
-// ------------------------------------------------------------- numbers and times
-
-/** "1 puzzle", "3 puzzles". */
-export function many(count: number, one: string, more = `${one}s`): string {
-  return `${count} ${count === 1 ? one : more}`;
-}
+// ------------------------------------------------------------------------- times
 
 const two = (n: number): string => String(n).padStart(2, '0');
 

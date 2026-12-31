@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { check, take } from '../build/kit.ts';
+import { byHand, check, take } from '../build/kit.ts';
 
 const KIT = fileURLToPath(new URL('..', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'dandoku-kit-test-'));
@@ -103,6 +103,37 @@ test('nothing is taken over a change made in the game, or if a name is wrong', (
   assert.throws(() => take(nextKit(), path, 'v2', 'def'), /overwrite changes/);
   assert.equal(readFileSync(join(path, 'tools/kit/stamp.ts'), 'utf8'), '// mine\n');
   assert.deepEqual(lockOf(path), lock);
+});
+
+test('a sentence that makes its own grammar is found, in a game that uses the words of the kit', () => {
+  const path = game();
+  const found = [
+    "toast(`${n} cell${n === 1 ? '' : 's'}`);",
+    "const what = n === 1 ? 'entry' : 'entries';",
+    "const end = n > 1 ? 's' : '';",
+    'toast(`Reset all ${saves.length} unfinished games?`);',
+    "toast(`The oldest, ${names.join(' and ')}, went.`);",
+    "const all = `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;",
+    'say(`R1C1 needs a ${digit}`);',
+  ];
+  const fine = [
+    'toast(`${left} of ${size} puzzles`);',
+    "toast(`${many(hints, 'hint')} and ${many(checks, 'check')}`);",
+    "const kind = n === 2 ? 'pair' : 'triple';",
+    "const ace = digit === 1 ? ' ace' : '';",
+    '// `${n} games` in a comment',
+  ];
+  mkdirSync(join(path, 'src/ui'), { recursive: true });
+  writeFileSync(join(path, 'src/ui/play.ts'), [...found, ...fine].join('\n'));
+  writeFileSync(join(path, 'src/main.ts'), "import { el } from './kit/dom.ts';\n");
+  assert.deepEqual(byHand(path), [], 'a game that has not begun with them');
+  assert.equal(run(path, 'check').status, 0);
+
+  writeFileSync(join(path, 'src/main.ts'), "import { many } from './kit/words.ts';\n");
+  assert.deepEqual(byHand(path).map((line) => line.split('  ')[0]), found.map((_, i) => `src/ui/play.ts:${i + 1}`));
+  const stopped = run(path, 'check');
+  assert.equal(stopped.status, 1);
+  assert.match(stopped.stderr, /src\/ui\/play\.ts:4 {2}\$\{saves\.length\} unfinished games$/m);
 });
 
 test('run by itself, the check passes or stops the build', () => {

@@ -5,8 +5,20 @@ Newest first. A numbered heading is a version: once the tests have passed on
 
 ## v11
 
-So that the four games can use what came with v10 as well. Each of them had something that
-those files had no room for:
+The grammar of a sentence with a number or a list in it is made in one place, the new
+`web/words.ts`: `many`, `word`, `list` and `aNumber`. Until now every game chose between one and
+many by hand, about 80 times in all, and some of it was wrong: "all 1 unfinished games", "needs
+a 8". What is said of a part that all games have is in the kit now too:
+
+- `web/unfinished.ts`: `resumeWords` for the button that leads to the list, `throwAllAway` for the
+  one on Stats that throws all of them away, and `sayRemoved` for when the oldest had to make room.
+- `web/settings.ts`: after a backup has come in, "1 damaged game was left out". A game that calls a
+  puzzle something else says so with `puzzle`.
+- `build/kit.ts`: in a game that uses `web/words.ts`, the check at the start of every build looks for
+  sentences that do the same by hand, and stops with their file and line.
+
+And options, so that the four games can use what came with v10 as well. Each of them had
+something that those files had no room for:
 
 - `web/settings.ts`: a button can have a small picture before its words, and it can be
   `disabled`. The line under a name can be a node of the game's own, whose words change. After
@@ -17,10 +29,12 @@ those files had no room for:
 - The list and the row for backups take a function that asks their question, for a game that
   draws its questions its own way.
 
-What "Check for updates" answers stays for 5 seconds. Some of it is too long for the 2.2 of
-other messages.
+What "Check for updates" answers stays for 5 seconds, and so does what a backup has brought.
+Some of it is too long for the 2.2 of other messages.
 
-What a game has to do: nothing. Without the new options all else is as it was in v10.
+What a game has to do: take `web/words.ts` as well, because other files need it. Then use it for
+its own sentences, and what `web/unfinished.ts` has for those about unfinished games. `many` is
+still in `web/dom.ts` as well, for games that take it from there.
 
 ## v10
 

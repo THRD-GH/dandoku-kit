@@ -7,10 +7,11 @@
  * for a row of `.btn`, and `.switch`, both with `.on`; `.bg-grid`, `.bg-thumb` and `.bg-dim`
  * for the backgrounds; `.section-tabs` for the choice between the two sections.
  */
-import { buildStamp, el, many } from './dom.ts';
+import { buildStamp, el } from './dom.ts';
 import { confirmDialog, toast } from './panels.ts';
 import { openBackup, saveFile } from './stored.ts';
 import { askForUpdate } from './updates.ts';
+import { many } from './words.ts';
 
 /** What is on one button of a row. */
 interface Option {
@@ -174,12 +175,13 @@ export interface Backup {
   app: string;
   /** What the player calls the game. */
   name: string;
+  /** What a puzzle is called in it, if that is something else, such as "deal". */
+  puzzle?: string;
   /** Everything that goes into the file. */
   make: () => unknown;
   /**
-   * Puts what was in one in its place, and counts it. If the numbers do not say enough, or a
-   * puzzle is called something else here, `said` is what the player reads instead of them.
-   * It can throw an error with a sentence for the player.
+   * Puts what was in one in its place, and counts it. If the numbers do not say enough, `said`
+   * is what the player reads instead of them. It can throw an error with a sentence for the player.
    */
   restore: (data: unknown) => { history: number; saves: number; damaged: number; said?: string };
   /** It is all in its place: close Settings, and begin again with it. */
@@ -189,7 +191,7 @@ export interface Backup {
 }
 
 /** Everything the game has stored, out into a file and back in from one. */
-export function dataRow({ app, name, make, restore, restored, ask = confirmDialog }: Backup): HTMLElement {
+export function dataRow({ app, name, puzzle = 'puzzle', make, restore, restored, ask = confirmDialog }: Backup): HTMLElement {
   const file = el('input', { type: 'file', accept: 'application/json,.json', hidden: true });
   file.addEventListener('change', () => {
     const chosen = file.files?.[0];
@@ -198,10 +200,8 @@ export function dataRow({ app, name, make, restore, restored, ask = confirmDialo
     openBackup(chosen, app, name, restore).then(
       ({ history, saves, damaged, said }) => {
         restored();
-        const words = `Restored ${many(history, 'puzzle')} and ${many(saves, 'game')}.`;
-        if (said) toast(said, 5000);
-        else if (damaged === 0) toast(words);
-        else toast(`${words} ${many(damaged, 'damaged game')} left out.`, 5000);
+        const out = damaged === 0 ? '' : ` ${many(damaged, 'damaged game was', 'damaged games were')} left out.`;
+        toast(said ?? `Restored ${many(history, puzzle)} and ${many(saves, 'unfinished game')}.${out}`, 5000);
       },
       (error: Error) => toast(error.message, 5000),
     );

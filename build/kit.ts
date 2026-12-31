@@ -10,6 +10,7 @@
  * Run it in the game's own folder. kit.lock.json names the version and lists
  * every kit file the game holds, each with a hash. The check compares them and
  * needs no network, so a kit file edited inside a game stops that game's build.
+ * So does a sentence that makes its own grammar where web/words.ts is in use.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -61,6 +62,43 @@ export function check(game: string): string[] {
     }
   }
   return wrong;
+}
+
+/** What a sentence in one of the games can count. */
+const THINGS =
+  'games|puzzles|deals|grids|cells|hints|checks|mistakes|digits|numbers|entries|marks|cards|jokers|slots|points|wins|' +
+  'flushes|cages|boxes|rows|columns|runs|steps|moves|times|days|hours|minutes|seconds';
+/** What web/words.ts does, done by hand. */
+const BY_HAND = [
+  // n === 1 ? 'entry' : 'entries', and the same for a single letter: cell${n === 1 ? '' : 's'}
+  /(?:[=!]== 1|> 1|< 2|>= 2)\s*\?\s*(?:(['"`])[\w ]+\1\s*:\s*(['"`])[\w ]+\2|(['"`])\3\s*:\s*(['"`])e?s\4|(['"`])e?s\5\s*:\s*(['"`])\6)/g,
+  // ${n} games, which one is not. "3 of ${size} puzzles" is right.
+  new RegExp(`(?<!\\bof )\\$\\{[^{}]+\\} (?:(?!(?:and|or|of|in|on|at|to|for|with|from|the|is|are)\\b)[a-z]+ ){0,2}(?:${THINGS})\\b`, 'g'),
+  // names.join(' and '), or a list function of its own
+  /\.join\((['"`]) (?:and|or) \1\)|\.slice\(0, -1\)\.join\(/g,
+  // a ${digit}, which can be an 8
+  /\ba \$\{(?:digit|number|clue|sum|n|d)\b/g,
+];
+
+/**
+ * The sentences in which a game makes its own grammar, by file and line. Only in a game that
+ * uses web/words.ts itself: one that has not begun with it can go on as it is.
+ */
+export function byHand(game: string): string[] {
+  if (!existsSync(join(game, 'src'))) return [];
+  const files = (readdirSync(join(game, 'src'), { recursive: true }) as string[])
+    .map((entry) => `src/${entry.split(sep).join('/')}`)
+    .filter((place) => place.endsWith('.ts') && !place.startsWith(`${HOME.web}/`))
+    .sort()
+    .map((place) => ({ place, body: text(join(game, place)) }));
+  if (!files.some(({ body }) => body.includes('kit/words.ts'))) return [];
+  return files.flatMap(({ place, body }) =>
+    BY_HAND.flatMap((pattern) => [...body.matchAll(pattern)])
+      .map(({ 0: words, index }) => ({ words: words.replace(/\s+/g, ' '), before: body.slice(0, index).split('\n') }))
+      .filter(({ before }) => !/^\s*(?:\/\/|\/?\*)/.test(before[before.length - 1]))
+      .sort((a, b) => a.before.length - b.before.length)
+      .map(({ words, before }) => `${place}:${before.length}  ${words}`),
+  );
 }
 
 /**
@@ -131,6 +169,13 @@ function main([command, version = '', ...others]: string[]): void {
       throw new Error(
         `The kit files in this game are not as they were released:\n  ${wrong.join('\n  ')}\n` +
           `Change them in ${REPO} and take the new version,\nor keep a file of your own outside ${Object.values(HOME).join(' and ')}.`,
+      );
+    }
+    const sentences = byHand('.');
+    if (sentences.length > 0) {
+      throw new Error(
+        `These sentences make their own grammar:\n  ${sentences.join('\n  ')}\n` +
+          `${HOME.web}/words.ts does it for all games: many(3, 'game'), word(3, 'is', 'are'), list(names), aNumber(8).`,
       );
     }
     console.log(`kit ${readLock('.').version}: as released`);

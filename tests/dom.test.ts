@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildStamp, el, formatDate, formatTime, many, shortTime, timeAgo } from '../web/dom.ts';
+import { buildStamp, el, formatDate, formatTime, shortTime, timeAgo } from '../web/dom.ts';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -52,12 +52,6 @@ test('how long ago, in hours, days, weeks and months', () => {
   assert.equal(ago(40 * DAY), '1 month ago');
   assert.equal(ago(400 * DAY), formatDate(now - 400 * DAY));
   assert.equal(formatDate(now), '2026-12-22');
-});
-
-test('counts read like English', () => {
-  assert.equal(many(1, 'puzzle'), '1 puzzle');
-  assert.equal(many(0, 'puzzle'), '0 puzzles');
-  assert.equal(many(2, 'match', 'matches'), '2 matches');
 });
 
 test('the build stamp shows the commit, and its time as it is if that cannot be read', () => {

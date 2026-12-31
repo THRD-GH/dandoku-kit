@@ -10,7 +10,7 @@ game until that game takes a newer one.
 |---|---|
 | `build/service-worker.ts` | Writes `dist/sw.js` after a build, so that the game opens without a connection. |
 | `build/stamp.ts` | The commit and time a game shows as its build. |
-| `build/kit.ts` | Takes a version of the kit into a game, and checks the copy that is there. |
+| `build/kit.ts` | Takes a version of the kit into a game. Checks the copy that is there, and the grammar of the game's own sentences. |
 | `build/page.ts`, `web/page.ts` | The head of the page: its colours before anything is drawn, the card for a shared link, and what is said if the game does not start. Makes a game playable in a browser that stores nothing. |
 | `web/taps.ts` | Taps, double taps and holds, with fingers, a mouse or the keyboard. A tap that changes the screen presses nothing on the new one. |
 | `web/keys.ts` | The digit a key stands for, and whether Shift is held with it, which Windows hides on the number pad. |
@@ -22,26 +22,24 @@ game until that game takes a newer one.
 | `web/hint.ts` | Finds the cell the board settles with the least work, and the first step towards it. |
 | `web/keep-clear.ts` | Finds a place for a panel beside the cells it speaks of. |
 | `web/updates.ts`, `web/updates.css` | Start the worker, say when a new version is ready, and let a player ask for one. |
-| `web/dom.ts` | Helpers for building pages by hand, and for writing times, dates and counts. |
+| `web/words.ts` | The grammar of a sentence with a number or a list in it: "1 game" and "3 games", "R1C4 and R2C7", "an 8". |
+| `web/dom.ts` | Helpers for building pages by hand, and for writing times and dates. Needs `web/words.ts`. |
 | `web/wakelock.ts` | Keeps the screen on while a puzzle is open, up to ten minutes after the last touch. |
 | `web/backgrounds.ts` | The six background patterns, and the player's own photo. |
 | `web/fireworks.ts` | Fireworks above a dojo, for a solved puzzle. |
 | `web/icons.ts` | The drawings on the buttons, and the pen for a game's own. |
 | `web/theme.ts` | Day, night and high contrast, and the button that goes from light to dark. Needs `web/dom.ts` and `web/icons.ts`. |
-| `web/settings.ts` | What Settings are made of, and the rows that are the same in every game: background, backup, updates. Needs `web/dom.ts`, `web/panels.ts`, `web/stored.ts` and `web/updates.ts`. |
-| `web/unfinished.ts` | The list of unfinished games. Needs `web/dom.ts`, `web/icons.ts` and `web/panels.ts`. |
+| `web/settings.ts` | What Settings are made of, and the rows that are the same in every game: background, backup, updates. Needs `web/dom.ts`, `web/panels.ts`, `web/stored.ts`, `web/updates.ts` and `web/words.ts`. |
+| `web/unfinished.ts` | The list of unfinished games, and all that is said of them elsewhere. Needs `web/dom.ts`, `web/icons.ts`, `web/panels.ts` and `web/words.ts`. |
 | `web/number-picker.ts` | A puzzle chosen by its number. Needs `web/dom.ts` and `web/panels.ts`. |
 | `build/app-icons.ts` | Draws the icons for the home screen and the task bar. |
 
 Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 `src/kit/`. A game takes the ones it uses.
 
-The last six are for Calcudoku to begin with. The other four games still have their own
-version of each, and can move over when they next change there.
-
-Of the others, Killer and Sudoku Variants use all. Solduku counts no days in a row, has no
+Killer and Sudoku Variants use all of them. Solduku counts no days in a row, has no
 backgrounds, needs no Shift for its digits, and finds the place for its panels in its own
-way. Kakuro has its own hints.
+way. Kakuro has its own hints, and no choice by number. Calcudoku is still being built.
 
 ## Taking a version into a game
 
@@ -58,7 +56,8 @@ test and commit as usual. To start using another file, name it as well:
 version before it is on GitHub: `take ../dandoku-kit`.
 
 Every build starts with `node tools/kit/kit.ts check`. It needs no connection,
-and it stops the build if a kit file in the game is not as it was released.
+and it stops the build if a kit file in the game is not as it was released, or if
+a sentence of the game makes its own grammar (see [Sentences](#sentences)).
 
 ### The first time
 
@@ -332,6 +331,28 @@ Call what they return if the panel is closed before that:
 const stopFireworks = fireworks({ above: panel });
 ```
 
+### Sentences
+
+The grammar of a sentence with a number or a list in it is made in one place:
+
+```ts
+import { aNumber, list, many, word } from '../kit/words.ts';
+
+many(left, 'cell');                     // 1 cell, 3 cells
+many(wrong, 'entry is', 'entries are'); // 1 entry is, 3 entries are
+word(hints, 'hint');                    // the word alone, if the number stands somewhere else
+list(cells.map(cellName));              // R1C4, R1C7 and R2C7
+list(digits, 'or');                     // 4 or 8
+aNumber(digit);                         // a 7, an 8
+```
+
+It needs no page, so the rules of a game can use it as well. Once a game does, the check at the
+start of every build looks for sentences that do the same by hand, and names their file and line:
+`${n === 1 ? '' : 's'}`, `${n} games`, `names.join(' and ')`, `a ${digit}`.
+
+What is said of something that all games have stands with it in the kit. Everything about
+unfinished games is in `web/unfinished.ts`, for example.
+
 ### Parts of a page
 
 These return an element, and the game puts it on a page or into a panel of its own. They
@@ -380,8 +401,9 @@ sections({
 a small `picture` before its words, and one that is not to be had yet is `disabled`. What comes
 back is the row itself, so a game can give it a class of its own.
 
-If the numbers do not say enough after a backup has come in, `importBackup` returns `said` as
-well, which is what the player then reads.
+After a backup has come in the player reads "Restored 12 puzzles and 3 unfinished games." A game
+that calls a puzzle something else says so with `puzzle: 'deal'`. If the numbers do not say
+enough, `importBackup` returns `said` as well, which is then read instead.
 
 The list of unfinished games asks the game for them again whenever one has been thrown
 away. The question before that is the game's, because only the game knows what is lost:
@@ -409,7 +431,12 @@ unfinishedGames(
 ```
 
 On Stats the same list can show something else than the time: without `elapsedMs` the last
-place has only what is in `done`, such as "2 hints".
+place has only what is in `done`, such as "2 hints". `throwAllAway(games, gone)` is the button for
+below it, with its question.
+
+The button that leads to the list says `resumeWords(names)`, which is "Resume K2-104" or
+"3 unfinished games". If the oldest games had to make room for a new one, `sayRemoved(names, 40)`
+tells the player.
 
 A game that draws its questions its own way hands over the function that does it. It gets what
 `confirmDialog` gets: the question, what a yes does, and the words on that button. For the list
