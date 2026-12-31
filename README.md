@@ -376,7 +376,12 @@ sections({
 });
 ```
 
-`choice` is for buttons of which one is on, and `buttons` for any number of them.
+`choice` is for buttons of which one is on, and `buttons` for any number of them. Each can have
+a small `picture` before its words, and one that is not to be had yet is `disabled`. What comes
+back is the row itself, so a game can give it a class of its own.
+
+If the numbers do not say enough after a backup has come in, `importBackup` returns `said` as
+well, which is what the player then reads.
 
 The list of unfinished games asks the game for them again whenever one has been thrown
 away. The question before that is the game's, because only the game knows what is lost:
@@ -402,6 +407,13 @@ unfinishedGames(
   },
 );
 ```
+
+On Stats the same list can show something else than the time: without `elapsedMs` the last
+place has only what is in `done`, such as "2 hints".
+
+A game that draws its questions its own way hands over the function that does it. It gets what
+`confirmDialog` gets: the question, what a yes does, and the words on that button. For the list
+it comes after the function above, and for `dataRow` it is `ask`.
 
 For the choice by number, `free` are the numbers still to be played. One that is under way
 is not among them, but can be typed in:

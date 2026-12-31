@@ -12,8 +12,17 @@ import { confirmDialog, toast } from './panels.ts';
 import { openBackup, saveFile } from './stored.ts';
 import { askForUpdate } from './updates.ts';
 
-const button = (label: string, press: (button: HTMLButtonElement) => void): HTMLButtonElement => {
-  const node = el('button', { class: 'btn', type: 'button' }, label);
+/** What is on one button of a row. */
+interface Option {
+  label: string;
+  /** A small picture of it, before the words. */
+  picture?: Node;
+  /** It is there to be seen, but not to be had now. */
+  disabled?: boolean;
+}
+
+const button = (label: string, press: (button: HTMLButtonElement) => void, { picture, disabled = false }: Partial<Option> = {}): HTMLButtonElement => {
+  const node = el('button', { class: 'btn', type: 'button', disabled }, picture, label);
   node.addEventListener('click', () => press(node));
   return node;
 };
@@ -22,32 +31,35 @@ const button = (label: string, press: (button: HTMLButtonElement) => void): HTML
  * Buttons that are each on or off, any number of them at once. They are painted where they
  * stand and never made anew, so that a keyboard keeps its place among them.
  */
-export function buttons(options: { label: string; on: () => boolean; press: () => void }[]): HTMLElement {
+export function buttons(options: (Option & { on: () => boolean; press: () => void })[]): HTMLElement {
   const paint = (): void => {
     for (const [i, { on }] of options.entries()) {
       row.children[i].classList.toggle('on', on());
       row.children[i].setAttribute('aria-pressed', String(on()));
     }
   };
-  const row = el('div', { class: 'tabs', role: 'group' }, ...options.map(({ label, press }) => button(label, () => (press(), paint()))));
+  const row = el('div', { class: 'tabs', role: 'group' }, ...options.map((option) => button(option.label, () => (option.press(), paint()), option)));
   paint();
   return row;
 }
 
 /** Buttons of which exactly one is on. */
-export const choice = <T extends string | number>(options: { value: T; label: string }[], current: () => T, choose: (value: T) => void): HTMLElement =>
-  buttons(options.map(({ value, label }) => ({ label, on: () => current() === value, press: () => choose(value) })));
+export const choice = <T extends string | number>(options: (Option & { value: T })[], current: () => T, choose: (value: T) => void): HTMLElement =>
+  buttons(options.map((option) => ({ ...option, on: () => current() === option.value, press: () => choose(option.value) })));
 
-const name = (title: string, detail: string | null): HTMLElement => el('span', { class: 'label' }, title, detail && el('small', {}, detail));
+/** The line about it is words, or something of the game's own whose words change. */
+type Detail = string | Node | null;
+
+const name = (title: string, detail: Detail): HTMLElement => el('span', { class: 'label' }, title, detail && el('small', {}, detail));
 
 /** A row with its buttons, or whatever else it has, under its name. */
-export function settingRow(title: string, detail: string | null, control: HTMLElement): HTMLElement {
+export function settingRow(title: string, detail: Detail, control: HTMLElement): HTMLElement {
   if (control.getAttribute('role') === 'group') control.setAttribute('aria-label', title);
   return el('div', { class: 'setting stacked' }, name(title, detail), control);
 }
 
 /** A row that is one switch from end to end. */
-export function switchRow(title: string, detail: string | null, on: () => boolean, flip: () => void): HTMLElement {
+export function switchRow(title: string, detail: Detail, on: () => boolean, flip: () => void): HTMLElement {
   const knob = el('span', { class: 'switch', 'aria-hidden': 'true' });
   const row = el('button', { class: 'setting', type: 'button', role: 'switch' }, name(title, detail), knob);
   const paint = (): void => {
@@ -164,24 +176,31 @@ export interface Backup {
   name: string;
   /** Everything that goes into the file. */
   make: () => unknown;
-  /** Puts what was in one in its place, and counts it. It can throw an error with a sentence for the player. */
-  restore: (data: unknown) => { history: number; saves: number; damaged: number };
+  /**
+   * Puts what was in one in its place, and counts it. If the numbers do not say enough, or a
+   * puzzle is called something else here, `said` is what the player reads instead of them.
+   * It can throw an error with a sentence for the player.
+   */
+  restore: (data: unknown) => { history: number; saves: number; damaged: number; said?: string };
   /** It is all in its place: close Settings, and begin again with it. */
   restored: () => void;
+  /** For a game that draws its questions its own way. */
+  ask?: typeof confirmDialog;
 }
 
 /** Everything the game has stored, out into a file and back in from one. */
-export function dataRow({ app, name, make, restore, restored }: Backup): HTMLElement {
+export function dataRow({ app, name, make, restore, restored, ask = confirmDialog }: Backup): HTMLElement {
   const file = el('input', { type: 'file', accept: 'application/json,.json', hidden: true });
   file.addEventListener('change', () => {
     const chosen = file.files?.[0];
     file.value = '';
     if (!chosen) return;
     openBackup(chosen, app, name, restore).then(
-      ({ history, saves, damaged }) => {
+      ({ history, saves, damaged, said }) => {
         restored();
         const words = `Restored ${many(history, 'puzzle')} and ${many(saves, 'game')}.`;
-        if (damaged === 0) toast(words);
+        if (said) toast(said, 5000);
+        else if (damaged === 0) toast(words);
         else toast(`${words} ${many(damaged, 'damaged game')} left out.`, 5000);
       },
       (error: Error) => toast(error.message, 5000),
@@ -192,7 +211,7 @@ export function dataRow({ app, name, make, restore, restored }: Backup): HTMLEle
     toast('Backup downloaded');
   });
   const load = button('Import data', () =>
-    confirmDialog('Replace your history, settings and unfinished games with the ones in a backup file?', () => file.click(), 'Choose file'),
+    ask('Replace your history, settings and unfinished games with the ones in a backup file?', () => file.click(), 'Choose file'),
   );
   return settingRow('Your data', 'History, settings and unfinished games as a file you keep.', el('div', { class: 'tabs' }, save, load, file));
 }

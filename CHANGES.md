@@ -3,6 +3,22 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v11
+
+So that the four games can use what came with v10 as well. Each of them had something that
+those files had no room for:
+
+- `web/settings.ts`: a button can have a small picture before its words, and it can be
+  `disabled`. The line under a name can be a node of the game's own, whose words change. After
+  a backup has come in the game can say something else than the numbers, with `said`.
+- `web/unfinished.ts`: the time can be left out, for Stats.
+- `web/number-picker.ts`: `allPlayed` is what is said when nothing is left, for a game where a
+  played puzzle is not put back in Stats.
+- The list and the row for backups take a function that asks their question, for a game that
+  draws its questions its own way.
+
+What a game has to do: nothing. Without the new options all of it is as it was in v10.
+
 ## v10
 
 For a fifth game, Calcudoku. Its boards are 4 by 4 to 7 by 7, and it should not have to bring

@@ -154,6 +154,31 @@ test('rows of buttons and switches show what is set, and a keyboard keeps its pl
   assert.deepEqual(await pressed(), ['Undo false', 'Check true']);
 });
 
+test('a choice can have pictures and locked buttons, and the line under a name can change', async () => {
+  await open(() => {
+    let back = 'classic';
+    const line = document.createTextNode('1 win to go');
+    const backs = [
+      { value: 'classic', label: 'Classic', picture: kit.el('i') },
+      { value: 'royal', label: 'Royal' },
+      { value: 'aurora', label: 'Locked', disabled: true },
+    ];
+    const choose = (value: string): void => {
+      back = value;
+      line.data = `now ${value}`;
+      log.push(value);
+    };
+    document.body.append(kit.settingRow('Card back', line, kit.choice(backs, () => back, choose)));
+  });
+  const shown = async (): Promise<string[][]> => [await texts('.btn.on'), await texts('.btn:disabled'), await texts('.setting .label small')];
+
+  assert.deepEqual(await shown(), [['Classic'], ['Locked'], ['1 win to go']]);
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll('.btn')].map((node) => node.firstChild!.nodeName)), ['I', '#text', '#text']);
+  await tap('Locked');
+  await tap('Royal');
+  assert.deepEqual([await page.log(1), await shown()], [['royal'], [['Royal'], ['Locked'], ['now royal']]]);
+});
+
 test('the background: a pattern, a photo of your own, and how far it is faded', async () => {
   await open(() => {
     const settings = { background: 'none', backgroundDim: 0.5 };
@@ -213,8 +238,8 @@ test('a backup out, and one back in after a question', async () => {
         name: 'Some Game',
         make: () => ({ app: 'some-game', saves: [] }),
         restore: (data) => {
-          const { history, saves, damaged } = data as { history: number; saves: number; damaged: number };
-          return { history, saves, damaged };
+          const { history, saves, damaged, said } = data as { history: number; saves: number; damaged: number; said?: string };
+          return { history, saves, damaged, said };
         },
         restored: () => log.push('begins again'),
       }),
@@ -239,7 +264,8 @@ test('a backup out, and one back in after a question', async () => {
   assert.equal(await bring({ app: 'some-game', history: 12, saves: 1, damaged: 0 }), 'Restored 12 puzzles and 1 game.');
   assert.deepEqual(await page.log(1), ['begins again']);
   assert.equal(await bring({ app: 'some-game', history: 1, saves: 3, damaged: 2 }), 'Restored 1 puzzle and 3 games. 2 damaged games left out.');
-  await page.log(1);
+  assert.equal(await bring({ app: 'some-game', history: 0, saves: 0, damaged: 0, said: 'Only your settings came back.' }), 'Only your settings came back.');
+  await page.log(2);
   assert.equal(await bring({ app: 'other' }), 'That backup is from another game, not Some Game.');
   assert.equal(await bring('hello'), 'That is not a Some Game backup.');
   assert.deepEqual(await page.log(), [], 'nothing begins again after a file that is no good');
@@ -296,6 +322,30 @@ test('an unfinished game is picked up with a tap, and thrown away after a questi
   assert.deepEqual([await page.log(1), await texts('.summary'), await texts('.unfinished-row')], [['0 left'], ['No unfinished games.'], []]);
 });
 
+test('a game can ask its questions its own way, and leave the time out of the list', async () => {
+  await open(() => {
+    HTMLInputElement.prototype.click = () => void log.push('asks for a file');
+    const ask = (question: string, yes: () => void, label?: string): void => {
+      log.push(`${question} [${label}]`);
+      yes();
+    };
+    const games: import('../web/unfinished.ts').UnfinishedGame[] = [
+      { name: 'KAM1-7', what: 'White belt', done: '1h 0c', question: 'Throw away KAM1-7?', resume: () => {}, discard: () => void games.pop() },
+    ];
+    document.body.append(
+      kit.dataRow({ app: 'some-game', name: 'Some Game', make: () => ({}), restore: () => ({ history: 0, saves: 0, damaged: 0 }), restored: () => {}, ask }),
+      kit.unfinishedGames(() => games, (left) => log.push(`${left} left`), ask),
+    );
+  });
+  assert.deepEqual(await texts('.statrow.open span'), ['KAM1-7', 'White belt', '', '1h 0c']);
+  await tap('Import data');
+  await tap('Throw away KAM1-7');
+  const [first, ...then] = await page.log(4);
+  assert.match(first, /^Replace your history, .* \[Choose file\]$/);
+  assert.deepEqual(then, ['asks for a file', 'Throw away KAM1-7? [Throw away]', '0 left']);
+  assert.deepEqual(await texts('.panel'), [], 'the kit draws no question of its own');
+});
+
 // ------------------------------------------------------------------- by number
 
 test('a puzzle by its number, from the list or typed in', async () => {
@@ -334,4 +384,13 @@ test('a puzzle by its number, from the list or typed in', async () => {
   assert.deepEqual([await texts('.picker-ranges'), await texts('.summary')], [[], ['10 of 12 available']], 'no hundreds for a dozen');
   await picker(2, [1, 2]);
   assert.deepEqual([await texts('.picker .btn'), await texts('.summary')], [[], ['Every puzzle here has been played. Put some back in Stats.']]);
+
+  // Where any of them can be played once more, and none is put back in Stats.
+  await open(() => {
+    const allPlayed = 'Every deal here has been played.';
+    document.body.append(kit.numberPicker({ size: 2, free: [], underWay: () => true, name: (n) => `SL1-${n}`, play: (n) => log.push(`plays ${n}`), allPlayed }));
+  });
+  assert.deepEqual(await texts('.summary'), ['Every deal here has been played.']);
+  await type('2');
+  assert.deepEqual(await page.log(1), ['plays 2']);
 });

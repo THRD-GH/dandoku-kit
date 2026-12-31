@@ -19,8 +19,8 @@ export interface UnfinishedGame {
   what: string;
   /** When it was put down. Older saves may not say. */
   savedAt?: number;
-  /** How long it has been played. */
-  elapsedMs: number;
+  /** How long it has been played. It can be left out, for a list such as that on Stats which shows something else. */
+  elapsedMs?: number;
   /** How far it is, if the game counts that: "45%", or a score. It is shown before the time. */
   done?: string;
   /** Go on with it. */
@@ -34,21 +34,22 @@ export interface UnfinishedGame {
 /**
  * The list with a line above it. `games` is asked again whenever one has gone, and after that
  * `gone` is told how many are left: for the page underneath, and to close a panel with none.
+ * `ask` is for a game that draws its questions its own way.
  */
-export function unfinishedGames(games: () => UnfinishedGame[], gone: (left: number) => void = () => {}): HTMLElement {
+export function unfinishedGames(games: () => UnfinishedGame[], gone: (left: number) => void = () => {}, ask = confirmDialog): HTMLElement {
   const summary = el('p', { class: 'summary' });
   const list = el('div', { class: 'unfinished-picker' });
 
   const row = ({ name, what, savedAt, elapsedMs, done, resume, question, discard }: UnfinishedGame): HTMLElement => {
     // The time is in brackets, or it would read as another date beside the first.
-    const time = `(${formatTime(elapsedMs)})`;
+    const time = elapsedMs === undefined ? undefined : `(${formatTime(elapsedMs)})`;
     const game = el(
       'button',
       { class: 'statrow open', type: 'button', 'aria-label': `Resume ${name}` },
       el('span', {}, name),
       el('span', { class: 'when what' }, what),
       el('span', { class: 'when since', title: savedAt && formatDate(savedAt) }, savedAt ? timeAgo(savedAt) : ''),
-      el('span', { class: 'when' }, done ? `${done} · ${time}` : time),
+      el('span', { class: 'when' }, [done, time].filter(Boolean).join(' · ')),
     );
     game.addEventListener('click', resume);
 
@@ -60,7 +61,7 @@ export function unfinishedGames(games: () => UnfinishedGame[], gone: (left: numb
         toast(`${name} thrown away`);
         gone(left);
       };
-      confirmDialog(question, go, 'Throw away');
+      ask(question, go, 'Throw away');
     });
     return el('div', { class: 'unfinished-row' }, game, bin);
   };

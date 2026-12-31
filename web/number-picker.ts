@@ -14,7 +14,10 @@ export interface Numbers {
   size: number;
   /** The numbers that are still to be played. Only these are in the list. */
   free: Iterable<number>;
-  /** Whether a puzzle is under way. It is not in the list, but can be typed in and picked up again. */
+  /**
+   * Whether a puzzle is under way. It is not in the list, but can be typed in and picked up
+   * again. A game that lets any of them be played once more says yes to all.
+   */
   underWay: (n: number) => boolean;
   /** What a puzzle is called, such as "K2-104". */
   name: (n: number) => string;
@@ -22,9 +25,13 @@ export interface Numbers {
   play: (n: number) => void;
   /** How many numbers are shown at a time. */
   perTab?: number;
+  /** What is said when there is none left in the list, if they cannot be put back in Stats. */
+  allPlayed?: string;
 }
 
-export function numberPicker({ size, free, underWay, name, play, perTab = 100 }: Numbers): HTMLElement {
+const PUT_BACK = 'Every puzzle here has been played. Put some back in Stats.';
+
+export function numberPicker({ size, free, underWay, name, play, perTab = 100, allPlayed = PUT_BACK }: Numbers): HTMLElement {
   const open = new Set(free);
   const button = (label: string, press: () => void): HTMLButtonElement => {
     const node = el('button', { class: 'btn', type: 'button' }, label);
@@ -52,13 +59,13 @@ export function numberPicker({ size, free, underWay, name, play, perTab = 100 }:
     }
     const { from, to, numbers } = ranges[current];
     const showing = ranges.length > 1 ? ` · showing ${from} to ${to}` : '';
-    summary.textContent = open.size === 0 ? 'Every puzzle here has been played. Put some back in Stats.' : `${open.size} of ${size} available${showing}`;
+    summary.textContent = open.size === 0 ? allPlayed : `${open.size} of ${size} available${showing}`;
     grid.replaceChildren(...numbers.map((n) => button(name(n), () => play(n))));
   };
 
   // -------------------------------------------------------- straight to a number
 
-  const box = el('input', { type: 'number', min: 1, max: size, inputmode: 'numeric', placeholder: 'no.', 'aria-label': 'Go to puzzle number' });
+  const box = el('input', { type: 'number', min: 1, max: size, inputmode: 'numeric', placeholder: 'no.', 'aria-label': 'Go to number' });
   const go = (): void => {
     const n = Number(box.value);
     if (!Number.isInteger(n) || n < 1 || n > size) toast(`Pick a number between 1 and ${size}`);
