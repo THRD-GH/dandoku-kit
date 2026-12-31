@@ -1,6 +1,6 @@
 /**
  * What a hint says: one cell the board settles, and why. For any puzzle whose groups
- * hold the digits 1 to 9 once each.
+ * hold every digit once: 1 to 9, or fewer on a smaller board.
  *
  * Every step here is a single deduction that can be followed on the board as it
  * stands, or after the steps it rests on, and each one knows which those are. So
@@ -89,7 +89,9 @@ export interface Hint<Rule = never> {
 
 /** Everything about the board's shape that a hint needs. */
 export interface HintGeometry {
-  /** Every group that holds 1 to 9 once: rows, columns, regions and whatever else is in play. */
+  /** How many digits there are, counted from 1. Nine if nothing is said. */
+  digits?: number;
+  /** Every group that holds each digit once: rows, columns, regions and whatever else is in play. */
   units: number[][];
   /** The cells each cell has to differ from. */
   peers: number[][];
@@ -131,8 +133,6 @@ export interface HintWishes<Rule extends HintRule = never> {
 /** A step with the numbers of every step it rests on, its own included. */
 type Known<Rule> = HintStep<Rule> & { rests: Set<number>; rank: number };
 
-const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-const ALL = 0b111111111;
 const bit = (digit: number): number => 1 << (digit - 1);
 const popcount = (mask: number): number => {
   let n = 0;
@@ -142,7 +142,6 @@ const popcount = (mask: number): number => {
   }
   return n;
 };
-const digitsOf = (mask: number): number[] => DIGITS.filter((d) => (mask & bit(d)) !== 0);
 
 /** Every group of `size` out of `from`, in order. */
 function* groupsOf<T>(from: T[], size: number): Generator<T[]> {
@@ -170,8 +169,12 @@ export function findHint<Rule extends HintRule = never>(
   geom: HintGeometry,
   { taken, first, tools = TOOLS }: HintWishes<Rule> = {},
 ): Hint<Rule> | null {
-  const { units, peers, overlaps, lines, order } = geom;
+  const { digits: highest = 9, units, peers, overlaps, lines, order } = geom;
   const cells = board.length;
+  const DIGITS = Array.from({ length: highest }, (_, i) => i + 1);
+  /** All of them, as a mask. */
+  const ALL = (1 << highest) - 1;
+  const digitsOf = (mask: number): number[] => DIGITS.filter((d) => (mask & bit(d)) !== 0);
 
   /** What each cell can take, from the entries alone. */
   const atFirst = new Uint16Array(cells);
@@ -190,7 +193,7 @@ export function findHint<Rule extends HintRule = never>(
   const goals: { cell: number; digit: number; by: Known<Rule> }[] = [];
   /** The step that ruled a digit out of a cell. None where the entries do. */
   const ruledBy = new Map<number, Known<Rule>>();
-  const at = (cell: number, digit: number): number => cell * 9 + digit - 1;
+  const at = (cell: number, digit: number): number => cell * highest + digit - 1;
   /** How hard the tool in use is. */
   let rank = 0;
 

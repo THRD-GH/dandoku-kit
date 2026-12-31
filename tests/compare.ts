@@ -50,7 +50,7 @@ const LOOK = `(() => {
     // Of a row that is all the same, such as levels or days, the first two.
     if (nth <= (node.matches('.cell') ? 1 : 2)) things.push({ name: name + (nth > 1 ? ' (2)' : ''), node, card });
   }
-  const page = document.querySelectorAll('.play .board .cell').length > 30 ? 'puzzle' : document.querySelector('#app')?.firstElementChild?.className ?? '';
+  const page = document.querySelectorAll('.play .board .cell').length > 15 ? 'puzzle' : document.querySelector('#app')?.firstElementChild?.className ?? '';
   const title = (p) => words(p.querySelector('h2, h3') ?? p.querySelector('p') ?? p);
   return { page, panels: panels.map(title), things };
 })()`;

@@ -27,16 +27,19 @@ const BOARD: HintGeometry = {
 };
 
 const parse = (text: string): number[] => [...text].map(Number);
-function solve(board: number[], peers = PEERS): number[] {
-  const open = (c: number): number[] => DIGITS.filter((d) => peers[c].every((p) => board[p] !== d));
-  const empty = CELLS.filter((c) => board[c] === 0).map((c) => ({ c, can: open(c) })).sort((a, b) => a.can.length - b.can.length)[0];
-  if (!empty) return board;
+const digitsIn = ({ digits = 9 }: HintGeometry): number[] => Array.from({ length: digits }, (_, i) => i + 1);
+/** The solutions of a board, no more of them than asked for. */
+function solutions(board: number[], geom: HintGeometry, most: number): number[][] {
+  const open = (c: number): number[] => digitsIn(geom).filter((d) => geom.peers[c].every((p) => board[p] !== d));
+  const empty = board.flatMap((d, c) => (d === 0 ? [{ c, can: open(c) }] : [])).sort((a, b) => a.can.length - b.can.length)[0];
+  if (!empty) return [board];
+  const found: number[][] = [];
   for (const d of empty.can) {
-    const solved = solve(board.map((v, i) => (i === empty.c ? d : v)), peers);
-    if (solved.length) return solved;
+    if (found.length < most) found.push(...solutions(board.map((v, i) => (i === empty.c ? d : v)), geom, most - found.length));
   }
-  return [];
+  return found;
 }
+const solve = (board: number[]): number[] => solutions(board, BOARD, 1)[0];
 
 /** Singles, then locked candidates and pairs, then an X-wing and a swordfish. */
 const PUZZLES = [
@@ -52,11 +55,13 @@ const PUZZLES = [
 /** The digits still open, as a player sees them who has done these steps and no others. */
 class View {
   open: Set<number>[];
-  constructor(board: number[], peers: number[][]) {
-    this.open = CELLS.map((c) => new Set(board[c] ? [board[c]] : DIGITS.filter((d) => peers[c].every((p) => board[p] !== d))));
+  geom: HintGeometry;
+  constructor(board: number[], geom: HintGeometry) {
+    this.geom = geom;
+    this.open = board.map((entry, c) => new Set(entry ? [entry] : digitsIn(geom).filter((d) => geom.peers[c].every((p) => board[p] !== d))));
   }
   can = (c: number, d: number): boolean => this.open[c].has(d);
-  places = (unit: number, d: number): number[] => UNITS[unit].filter((c) => this.can(c, d));
+  places = (unit: number, d: number): number[] => this.geom.units[unit].filter((c) => this.can(c, d));
   strike(marks: Mark[]): void {
     for (const [c, d] of marks) this.open[c].delete(d);
   }
@@ -65,60 +70,59 @@ class View {
 const within = (some: number[], all: number[]): boolean => some.every((n) => all.includes(n));
 
 /** Whether a step holds in this view, and what it rules out. */
-function follow(step: HintStep<Cage>, view: View, peers: number[][]): Mark[] | null {
+function follow(step: HintStep<Cage>, view: View): Mark[] | null {
   const { units, clears, cells, digits } = step;
-  const rest = (unit: number): number[] => UNITS[unit].filter((c) => !cells.includes(c));
-  const settled = (): Mark[] => [...DIGITS.filter((d) => d !== digits[0]).map((d): Mark => [cells[0], d]), ...peers[cells[0]].map((p): Mark => [p, digits[0]])];
+  const { units: groups, peers } = view.geom;
+  const every = digitsIn(view.geom);
+  const rest = (unit: number): number[] => groups[unit].filter((c) => !cells.includes(c));
+  const settled = (): Mark[] => [...every.filter((d) => d !== digits[0]).map((d): Mark => [cells[0], d]), ...peers[cells[0]].map((p): Mark => [p, digits[0]])];
   switch (step.technique) {
     case 'hidden single':
       return view.places(units[0], digits[0]).join() === cells.join() ? settled() : null;
     case 'naked single':
       return [...view.open[cells[0]]].join() === digits.join() ? settled() : null;
     case 'locked candidates':
-      return within(view.places(units[0], digits[0]), UNITS[clears[0]]) ? rest(clears[0]).map((c) => [c, digits[0]]) : null;
+      return within(view.places(units[0], digits[0]), groups[clears[0]]) ? rest(clears[0]).map((c) => [c, digits[0]]) : null;
     case 'naked subset':
     case 'naked quad':
       return cells.length === digits.length && cells.every((c) => within([...view.open[c]], digits)) ? rest(units[0]).flatMap((c) => digits.map((d): Mark => [c, d])) : null;
     case 'hidden subset':
     case 'hidden quad':
       return cells.length === digits.length && digits.every((d) => within(view.places(units[0], d), cells))
-        ? cells.flatMap((c) => DIGITS.filter((d) => !digits.includes(d)).map((d): Mark => [c, d]))
+        ? cells.flatMap((c) => every.filter((d) => !digits.includes(d)).map((d): Mark => [c, d]))
         : null;
     case 'x-wing':
     case 'swordfish':
     case 'jellyfish':
-      return units.length === clears.length && units.every((unit) => within(view.places(unit, digits[0]), clears.flatMap((u) => UNITS[u])))
+      return units.length === clears.length && units.every((unit) => within(view.places(unit, digits[0]), clears.flatMap((u) => groups[u])))
         ? clears.flatMap(rest).map((c) => [c, digits[0]])
         : null;
     case 'rule': {
       // Try every way of filling the cage, and see what never comes up.
-      const { cells: cage, total } = step.rule;
+      const { cells: cage, fits } = step.rule;
       const seen = new Set<string>();
-      const fill = (i: number, digits: number[]): void => {
-        if (i === cage.length) {
-          if (digits.reduce((a, b) => a + b, 0) === total) digits.forEach((d, k) => seen.add(`${cage[k]}=${d}`));
-          return;
-        }
-        for (const d of view.open[cage[i]]) if (!digits.includes(d)) fill(i + 1, [...digits, d]);
+      const fill = (digits: number[]): void => {
+        if (digits.length < cage.length) for (const d of view.open[cage[digits.length]]) fill([...digits, d]);
+        else if (fits(digits)) digits.forEach((d, k) => seen.add(`${cage[k]}=${d}`));
       };
-      fill(0, []);
+      fill([]);
       if (step.out.some(([c, d]) => seen.has(`${c}=${d}`))) return null;
       if (cells.length > 1 || digits.length > 1) return step.out;
-      return DIGITS.filter((d) => seen.has(`${cells[0]}=${d}`)).join() === digits.join() ? settled() : null;
+      return every.filter((d) => seen.has(`${cells[0]}=${d}`)).join() === digits.join() ? settled() : null;
     }
   }
 }
 
 /** Everything a hint promises, for a board and its solution. */
-function check(hint: Hint<Cage>, board: number[], solution: number[], peers = PEERS): void {
+function check(hint: Hint<Cage>, board: number[], solution: number[], geom = BOARD): void {
   const { cell, digit, steps, first, way } = hint;
   assert.equal(digit, solution[cell], 'the digit is right');
   assert.equal(board[cell], 0);
-  assert.ok(follow(first, new View(board, peers), peers), `the first step can be seen on the board: ${JSON.stringify(first)}`);
+  assert.ok(follow(first, new View(board, geom)), `the first step can be seen on the board: ${JSON.stringify(first)}`);
   assert.equal(way.length, steps);
-  const view = new View(board, peers);
+  const view = new View(board, geom);
   for (const step of way) {
-    const out = follow(step, view, peers);
+    const out = follow(step, view);
     assert.ok(out, `each step holds after those before it, and rests on no other: ${JSON.stringify(step)}`);
     view.strike(out);
   }
@@ -128,7 +132,8 @@ function check(hint: Hint<Cage>, board: number[], solution: number[], peers = PE
 // ------------------------------------------------------------------------- tests
 
 interface Cage extends HintRule {
-  total: number;
+  /** Whether these digits can stand in its cells, in the same order. */
+  fits(digits: number[]): boolean;
 }
 
 test('hints alone solve a puzzle, each with a way that can be followed', () => {
@@ -191,7 +196,7 @@ test('only the tools that are asked for are used', () => {
 /** A total for a few cells that all differ. */
 const total = (cells: number[], sum: number): Cage => ({
   cells,
-  total: sum,
+  fits: (digits) => new Set(digits).size === digits.length && digits.reduce((a, b) => a + b, 0) === sum,
   keep(masks) {
     const kept = masks.map(() => 0);
     const fill = (i: number, used: number, left: number, digits: number[]): void => {
@@ -206,17 +211,19 @@ const total = (cells: number[], sum: number): Cage => ({
   },
 });
 
-/** Cut a solved board into cages of two to four cells, always the same way for the same seed. */
-function cagesOf(solution: number[], seed: number): Cage[] {
-  const random = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  const free = new Set(CELLS);
+/** Numbers between 0 and 1, always the same ones for the same seed. */
+const seeded = (seed: number) => (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+/** Cut a solved board into cages of two to four cells. `may` says whether a cell can join a cage. */
+function cut(solution: number[], side: number, random: () => number, may: (cage: number[], c: number) => boolean): number[][] {
+  const free = new Set(solution.keys());
   const cages: number[][] = [];
   while (free.size > 0) {
     const cage = [[...free][0]];
     free.delete(cage[0]);
     const size = 2 + Math.floor(random() * 3);
     while (cage.length < size) {
-      const next = cage.flatMap((c) => [c % 9 < 8 ? c + 1 : -1, c % 9 > 0 ? c - 1 : -1, c + 9, c - 9]).filter((c) => free.has(c) && cage.every((o) => solution[o] !== solution[c]));
+      const next = cage.flatMap((c) => [c % side < side - 1 ? c + 1 : -1, c % side > 0 ? c - 1 : -1, c + side, c - side]).filter((c) => free.has(c) && may(cage, c));
       if (next.length === 0) break;
       const c = next[Math.floor(random() * next.length)];
       cage.push(c);
@@ -224,28 +231,30 @@ function cagesOf(solution: number[], seed: number): Cage[] {
     }
     cages.push(cage);
   }
-  return cages.map((cells) => total(cells, cells.reduce((sum, c) => sum + solution[c], 0)));
+  return cages;
 }
 
 test('cages: the totals settle cells too, and every step can be followed', () => {
   const solution = solve(parse(PUZZLES[0]));
+  const totalOf = (cells: number[]): Cage => total(cells, cells.reduce((sum, c) => sum + solution[c], 0));
   let byTotals = 0;
   let given = 0;
   for (const seed of [11, 22, 33]) {
-    const cages = cagesOf(solution, seed);
+    const cages = cut(solution, 9, seeded(seed), (cage, c) => cage.every((o) => solution[o] !== solution[c])).map(totalOf);
     const peers = PEERS.map((all, c) => [...new Set([...all, ...cages.filter(({ cells }) => cells.includes(c)).flatMap(({ cells }) => cells)])].filter((p) => p !== c));
     // A row, a column and a box come to 45, so what the cages inside leave over has a total as well.
     const rest = UNITS.flatMap((unit) => {
       const inside = cages.filter(({ cells }) => within(cells, unit));
       const left = unit.filter((c) => !inside.some(({ cells }) => cells.includes(c)));
-      return left.length > 0 && left.length < 5 ? [total(left, 45 - inside.reduce((sum, cage) => sum + cage.total, 0))] : [];
+      return left.length > 0 && left.length < 5 ? [totalOf(left)] : [];
     });
+    const geom = { ...BOARD, peers };
     const board = new Array<number>(81).fill(0);
     while (board.includes(0)) {
-      const hint = findHint<Cage>(board, { ...BOARD, peers }, { tools: [cages, 'locked', rest, 'naked 2', 'hidden 2', 'naked 3', 'fish 2'] });
+      const hint = findHint<Cage>(board, geom, { tools: [cages, 'locked', rest, 'naked 2', 'hidden 2', 'naked 3', 'fish 2'] });
       const cell = hint?.cell ?? board.indexOf(0);
       if (hint) {
-        check(hint, board, solution, peers);
+        check(hint, board, solution, geom);
         if (hint.first.technique === 'rule') byTotals += 1;
       } else given += 1;
       board[cell] = solution[cell];
@@ -264,4 +273,114 @@ test('a cage with one cell left is settled in one step', () => {
   assert.ok(hint);
   assert.deepEqual([hint.cell, hint.digit, hint.steps, hint.first.technique], [10, solution[10], 1, 'rule']);
   assert.ok(hint.first.technique === 'rule' && hint.first.rule === cage);
+});
+
+// ------------------------------------------------------------- with fewer digits
+
+/** Rows and columns and nothing else, with as many digits as the board is wide. */
+function square(side: number): HintGeometry {
+  const line = Array.from({ length: side }, (_, i) => i);
+  const units = [...line.map((r) => line.map((c) => r * side + c)), ...line.map((c) => line.map((r) => r * side + c))];
+  const cells = units.slice(0, side).flat();
+  return {
+    digits: side,
+    units,
+    peers: cells.map((c) => [...new Set(units.filter((unit) => unit.includes(c)).flat())].filter((p) => p !== c)),
+    overlaps: [],
+    lines: [line, line.map((n) => n + side)],
+    order: [...units.keys()],
+  };
+}
+const shuffled = <T>(all: T[], random: () => number): T[] => all.map((it) => ({ it, at: random() })).sort((a, b) => a.at - b.at).map(({ it }) => it);
+/** A solved board of that size. */
+function filled(side: number, random: () => number): number[] {
+  const mix = (): number[] => shuffled([...Array(side).keys()], random);
+  const [rows, columns, digits] = [mix(), mix(), mix()];
+  return rows.flatMap((r) => columns.map((c) => digits[(r + c) % side] + 1));
+}
+
+test('boards from 4 to 7 wide, with as many digits', () => {
+  const seen = new Set<string>();
+  for (const side of [4, 5, 6, 7]) {
+    const geom = square(side);
+    let given = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const random = seeded(seed * 1000 + side);
+      const solution = filled(side, random);
+      let board = [...solution];
+      for (const c of shuffled([...solution.keys()], random)) {
+        const without = board.map((d, i) => (i === c ? 0 : d));
+        if (solutions(without, geom, 2).length === 1) board = without;
+      }
+      while (board.includes(0)) {
+        const hint = findHint(board, geom, { tools: seed % 2 ? TOOLS : [...TOOLS].reverse() });
+        const cell = hint?.cell ?? board.indexOf(0);
+        if (hint) {
+          check(hint, board, solution, geom);
+          for (const { technique } of hint.way) seen.add(technique);
+        } else given += 1;
+        board[cell] = solution[cell];
+      }
+    }
+    assert.ok(given <= side, `${side} by ${side}: ${given} cells had to be given`);
+  }
+  assert.ok(seen.has('naked single') && seen.has('hidden single'), `only ${[...seen].join(', ')} came up`);
+});
+
+const WORKED = {
+  '+': (digits: number[]) => digits.reduce((a, b) => a + b),
+  '×': (digits: number[]) => digits.reduce((a, b) => a * b),
+  '−': (digits: number[]) => Math.max(...digits) - Math.min(...digits),
+  '÷': (digits: number[]) => Math.max(...digits) / Math.min(...digits),
+};
+/** A cage with a sign. A digit may stand in it twice, where the two cells share no line. */
+function signed(cells: number[], solution: number[], random: () => number, peers: number[][]): Cage {
+  const its = cells.map((c) => solution[c]);
+  const signs = (Object.keys(WORKED) as (keyof typeof WORKED)[]).filter((sign) => '+×'.includes(sign) || (cells.length === 2 && Number.isInteger(WORKED[sign](its))));
+  const sign = signs[Math.floor(random() * signs.length)];
+  const target = WORKED[sign](its);
+  const differ = cells.flatMap((c, i) => cells.flatMap((o, j) => (j < i && peers[c].includes(o) ? [[i, j]] : [])));
+  const fits = (digits: number[]): boolean => differ.every(([i, j]) => digits[i] !== digits[j]) && WORKED[sign](digits) === target;
+  return {
+    cells,
+    fits,
+    keep(masks) {
+      const kept = masks.map(() => 0);
+      const fill = (digits: number[]): void => {
+        if (digits.length < masks.length) {
+          for (const d of DIGITS) if (masks[digits.length] & (1 << (d - 1))) fill([...digits, d]);
+        } else if (fits(digits)) digits.forEach((d, i) => (kept[i] |= 1 << (d - 1)));
+      };
+      fill([]);
+      return kept.includes(0) ? null : kept;
+    },
+  };
+}
+
+test('cages with a sign, on an empty board from 4 to 7 wide', () => {
+  const seen = new Set<string>();
+  for (const side of [4, 5, 6, 7]) {
+    const geom = square(side);
+    let given = 0;
+    let twice = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const random = seeded(seed * 100 + side);
+      const solution = filled(side, random);
+      const cages = cut(solution, side, random, () => true).filter((cells) => cells.length > 1).map((cells) => signed(cells, solution, random, geom.peers));
+      twice += cages.filter(({ cells }) => new Set(cells.map((c) => solution[c])).size < cells.length).length;
+      const board = new Array<number>(side * side).fill(0);
+      while (board.includes(0)) {
+        const hint = findHint<Cage>(board, geom, { tools: [cages, 'naked 2', 'hidden 2', 'naked 3', 'fish 2'] });
+        const cell = hint?.cell ?? board.indexOf(0);
+        if (hint) {
+          check(hint, board, solution, geom);
+          for (const { technique } of hint.way) seen.add(technique);
+        } else given += 1;
+        board[cell] = solution[cell];
+      }
+    }
+    const cells = 4 * side * side;
+    assert.ok(twice > 0 && given < cells / 4, `${side} by ${side}: ${twice} cages with a digit twice, ${given} of ${cells} cells had to be given`);
+  }
+  assert.equal(seen.size, 6, `singles, pairs, an X-wing and the cages: ${[...seen].join(', ')}`);
 });

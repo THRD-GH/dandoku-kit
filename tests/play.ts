@@ -1,5 +1,5 @@
 /**
- * Plays one built game in a real browser, and tries what all four games promise
+ * Plays one built game in a real browser, and tries what all the games promise
  * about a puzzle that is left, solved, or open twice.
  *
  *   node tests/play.ts <the game's dist folder> [case,case]
@@ -197,7 +197,7 @@ const cases: Record<string, () => Promise<void>> = {
     await a.tap(FINISHED);
     await compare('solved, left, and "Finished" pressed on the main page');
     // Neither a press nor a key may do anything to it now.
-    await a.tap(`${CELLS}.find((c, i) => i > 20 && !${PRINTED})`);
+    await a.tap(`${CELLS}.find((c, i, all) => i > Math.min(20, all.length / 2) && !${PRINTED})`);
     await a.answer(3);
     await a.key('Delete', 'Delete', 46);
     await sleep(900);
@@ -474,8 +474,11 @@ const cases: Record<string, () => Promise<void>> = {
     const count = async (what: string, want: number, got: number): Promise<void> => say(got === want, `${what}: ${got} of ${want} counted`);
 
     if (!cards) {
-      // Every fourth empty cell from the top, and out of the way of what may lie over the foot of the board.
-      const free: number[] = await a.tab.read(`${CELLS}.flatMap((c, i) => (${PRINTED} || ${ANSWER} ? [] : [i])).filter((_, i) => i % 4 === 0).slice(0, 8)`);
+      // Eight empty cells, every fourth from the top if there are enough, and so out of the way of what may lie over the foot of the board.
+      const free: number[] = await a.tab.read(`${CELLS}.flatMap((c, i) => (${PRINTED} || ${ANSWER} ? [] : [i])).filter((_, i, all) => i % Math.min(4, Math.floor(all.length / 8)) === 0).slice(0, 8)`);
+      /** A small board has fewer digits than nine. Then they begin again at 1. */
+      const digits: number = await a.tab.read(`[...document.querySelectorAll('.play .key')].filter((k) => k.offsetParent && /^[1-9]/.test(k.textContent.trim())).length`);
+      const digit = (n: number): number => ((n - 1) % digits) + 1;
       const cell = (i: number): Promise<Spot> => a.spot(`${CELLS}[${free[i]}]`);
       const key = (digit: number): Promise<Spot> => a.spot(`[...document.querySelectorAll('.play .key')].find((k) => k.offsetParent && k.textContent.trim().startsWith('${digit}'))`);
       const shown = (i: number): Promise<string> => a.tab.read(`(() => { const c = ${CELLS}[${free[i]}]; return ${ANSWER}; })()`);
@@ -487,9 +490,10 @@ const cases: Record<string, () => Promise<void>> = {
       }
       await count('digits typed with a finger that slides 20 px as it lifts', 4, slid);
       await a.press(await cell(4));
-      for (const i of [4, 5, 6]) await both(await key(i + 1), await cell(i + 1));
+      const three = [5, 6, 7].map(digit);
+      for (const [i, it] of three.entries()) await both(await key(it), await cell(i + 5));
       const typed = [await shown(4), await shown(5), await shown(6), await shown(7)];
-      say(typed.join() === '5,6,7,', `5, 6 and 7 typed with one thumb while the other picks the next cell: the cells have ${typed.map((digit) => digit || 'nothing').join(', ')}`);
+      say(typed.join() === `${three},`, `${three.join(', ')} typed with one thumb while the other picks the next cell: the cells have ${typed.map((it) => it || 'nothing').join(', ')}`);
       await flick(a, await key(4), [150, 60]);
       const swiped = (await shown(7)) !== typed[3];
       say(!swiped, `a swipe across the keys: ${swiped ? 'A DIGIT WAS TYPED' : 'nothing'}`);

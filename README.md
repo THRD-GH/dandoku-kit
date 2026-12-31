@@ -215,6 +215,9 @@ the kit, where a player would come to think of them:
 const hint = findHint(board, geometry, { tools: [cages, 'locked', innies, 'naked 2', 'hidden 2'] });
 ```
 
+`geometry` has the groups of the board, which cells see each other, and the number of
+digits if there are fewer than nine: `digits: 5`.
+
 `hint.first` can always be seen on the board as it is, and is the one to explain. With
 `hint.steps` at 1 it is the whole reason. Without a hint the board needs more than these
 techniques, and the game has to say that and give the answer.
@@ -322,7 +325,7 @@ const stopFireworks = fireworks({ above: panel });
 
 ## Trying a game
 
-One script for what all four games promise about a puzzle that is left, solved, or
+One script for what all the games promise about a puzzle that is left, solved, or
 open twice. In the game's own folder, after a build:
 
 ```
@@ -353,7 +356,7 @@ It finds out by itself which game it is, uses one browser and takes about three 
 window. The letters on GitHub's machines are wider than those of Windows or a phone, and
 what fits here can be cut off there: `LETTERS=wide` shows it before the push. The game's
 agent runs it once on the last commit, before saying it is done. If a
-new promise is made for all four games, it gets a case here instead of a script in each.
+new promise is made for all the games, it gets a case here instead of a script in each.
 
 For a change that nobody should notice, such as another way of taking a tap, there is a
 second script. It presses every button of the game in two builds of it, on every page and

@@ -15,13 +15,14 @@ export const GAMES: Record<string, { slug: string; start: string }> = {
   ks: { slug: 'killer', start: `document.querySelector('.source.classic')` },
   sd: { slug: 'solduku', start: `document.querySelector('.source')` },
   kk: { slug: 'kakuro', start: `document.querySelector('.level-play')` },
+  kc: { slug: 'calcudoku', start: `document.querySelector('.level-play')` },
 };
 
 export const dist = resolve(process.argv[2] ?? 'dist');
 if (!existsSync(join(dist, 'sw.js'))) throw new Error(`No built game in ${dist}`);
 export const prefix = /([a-z]{2})-shell-/.exec(readFileSync(join(dist, 'sw.js'), 'utf8'))?.[1] ?? '';
 export const game = GAMES[prefix];
-if (!game) throw new Error(`"${prefix}" is none of the four games`);
+if (!game) throw new Error(`"${prefix}" is no game this script knows`);
 /** Solduku has cards instead of digits. */
 export const cards = game.slug === 'solduku';
 export const [width, height] = (process.env.SIZE ?? '390x844').split('x').map(Number);
@@ -32,7 +33,8 @@ export const touch = width < 1000;
 export const PANELS = `[...document.querySelectorAll('.overlay, .shade')]`;
 export const BUTTONS = `[...(${PANELS}.pop() ?? document).querySelectorAll('button')].filter((b) => b.offsetParent)`;
 export const CELLS = `[...document.querySelectorAll('.play .board .cell')]`;
-export const ON_BOARD = `${CELLS}.length > 30`;
+/** The smallest board is 4 by 4. */
+export const ON_BOARD = `${CELLS}.length > 15`;
 export const PRINTED = `(c.matches('.given, .clue, .off') || Boolean(c.querySelector('.given')))`;
 export const ANSWER = `((c.querySelector('.scard') ?? c.querySelector('.big, .digit'))?.textContent ?? '').trim()`;
 export const ENTRIES = `${CELLS}.filter((c) => !${PRINTED} && ${ANSWER}).length`;
@@ -285,7 +287,7 @@ export async function nearlySolved(copy: Copy): Promise<Last> {
     const all = JSON.parse(localStorage[at]);
     const it = all.puzzle ? all : Object.values(all)[0];
     const { solution, givens = [] } = it.puzzle;
-    const cell = solution.findIndex((v, i) => i > 30 && v > 0 && !givens[i]);
+    const cell = solution.findIndex((v, i) => i > Math.min(30, solution.length / 2) && v > 0 && !givens[i]);
     it.values = solution.map((v, i) => (i === cell ? 0 : v));
     (it.pencils ?? it.marks).fill(0);
     if (it.past) it.past = it.future = [];

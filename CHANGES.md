@@ -3,6 +3,17 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## Next
+
+For boards with fewer than nine digits, as in Calcudoku, from 4 by 4 to 7 by 7:
+
+- `web/hint.ts`: the shape of the board says how many digits there are, with `digits`. A game
+  that says nothing has nine, and gets the same hints as before.
+
+Beside the files:
+
+- `tests/play.ts` and `tests/compare.ts` know Calcudoku, and work on boards from 4 by 4 up.
+
 ## v9
 
 Every other button lost a press as well if the finger slid 8 px on it: Hint, Check, Pause,
