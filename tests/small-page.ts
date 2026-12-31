@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { sleep, startBrowser, startHost, until } from './browser.ts';
 
 const WEB = new URL('../web/', import.meta.url);
-const FILES = ['dom', 'taps', 'panels', 'back'];
+const FILES = ['dom', 'taps', 'panels', 'back', 'stored', 'updates', 'icons', 'theme', 'settings', 'unfinished', 'number-picker'];
 const PAGE = `<!doctype html>
 <title>The kit</title>
 <meta name="viewport" content="width=device-width">
@@ -24,9 +24,11 @@ const PAGE = `<!doctype html>
 </style>
 <div id="app"></div>
 <script type="module">
-  ${FILES.map((name) => `import * as ${name} from './${name}.js';`).join('\n  ')}
   window.log = [];
-  window.kit = { ${FILES.map((name) => `...${name}`).join(', ')} };
+  window.__BUILD_COMMIT__ = 'abc1234';
+  window.__BUILD_TIME__ = '2026-12-31T12:00:00Z';
+  const files = await Promise.all(${JSON.stringify(FILES)}.map((name) => import('./' + name + '.js')));
+  window.kit = Object.assign({}, ...files);
 </script>`;
 
 export interface Spot {
@@ -43,7 +45,7 @@ export async function smallPage() {
   writeFileSync(join(folder, 'index.html'), PAGE);
   for (const name of readdirSync(WEB)) {
     if (!FILES.includes(name.replace(/\.ts$/, ''))) continue;
-    const code = stripTypeScriptTypes(readFileSync(new URL(name, WEB), 'utf8')).replaceAll(/from '(\.\/\w+)\.ts'/g, "from '$1.js'");
+    const code = stripTypeScriptTypes(readFileSync(new URL(name, WEB), 'utf8')).replaceAll(/from '(\.\/[\w-]+)\.ts'/g, "from '$1.js'");
     writeFileSync(join(folder, name.replace(/\.ts$/, '.js')), code);
   }
   const host = await startHost();

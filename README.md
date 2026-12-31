@@ -26,11 +26,20 @@ game until that game takes a newer one.
 | `web/wakelock.ts` | Keeps the screen on while a puzzle is open, up to ten minutes after the last touch. |
 | `web/backgrounds.ts` | The six background patterns, and the player's own photo. |
 | `web/fireworks.ts` | Fireworks above a dojo, for a solved puzzle. |
+| `web/icons.ts` | The drawings on the buttons, and the pen for a game's own. |
+| `web/theme.ts` | Day, night and high contrast, and the button that goes from light to dark. Needs `web/dom.ts` and `web/icons.ts`. |
+| `web/settings.ts` | What Settings are made of, and the rows that are the same in every game: background, backup, updates. Needs `web/dom.ts`, `web/panels.ts`, `web/stored.ts` and `web/updates.ts`. |
+| `web/unfinished.ts` | The list of unfinished games. Needs `web/dom.ts`, `web/icons.ts` and `web/panels.ts`. |
+| `web/number-picker.ts` | A puzzle chosen by its number. Needs `web/dom.ts` and `web/panels.ts`. |
+| `build/app-icons.ts` | Draws the icons for the home screen and the task bar. |
 
 Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 `src/kit/`. A game takes the ones it uses.
 
-Killer and Sudoku Variants use them all. Solduku counts no days in a row, has no
+The last six are for Calcudoku to begin with. The other four games still have their own
+version of each, and can move over when they next change there.
+
+Of the others, Killer and Sudoku Variants use all. Solduku counts no days in a row, has no
 backgrounds, needs no Shift for its digits, and finds the place for its panels in its own
 way. Kakuro has its own hints.
 
@@ -322,6 +331,120 @@ Call what they return if the panel is closed before that:
 ```ts
 const stopFireworks = fireworks({ above: panel });
 ```
+
+### Parts of a page
+
+These return an element, and the game puts it on a page or into a panel of its own. They
+bring no styles: the comment at the top of each file says which class names it uses.
+
+The button for the theme goes on the bar. Settings can change the theme as well, so the
+game has one place where that is done:
+
+```ts
+import { paintThemeToggles, themeToggle } from './kit/theme.ts';
+
+bar.append(themeToggle(() => this.settings, (theme) => this.setTheme(theme)));
+
+setTheme(theme: Theme): void {
+  this.settings.theme = theme;
+  if (theme !== 'day') this.settings.darkTheme = theme;
+  saveSettings(this.settings);
+  showTheme(theme, THEME_COLOUR[theme]);
+  paintThemeToggles(this.settings);
+}
+```
+
+Settings are put together from rows. `backgrounds` is the game's own file with what
+`backgroundsWith` returned, and `importBackup` says how much of what it has taken in:
+`{ history: 12, saves: 3, damaged: 0 }`.
+
+```ts
+import { backgroundRow, choice, dataRow, sections, settingRow, switchRow, updateRow } from '../kit/settings.ts';
+import { THEMES } from '../kit/theme.ts';
+import * as backgrounds from './backgrounds.ts';
+
+sections({
+  Game: [
+    switchRow('Flag mistakes as you go', 'Marks a wrong entry at once.', () => settings.instantCheck, flipInstantCheck),
+    dataRow({ app: 'calcudoku', name: 'Calcudoku', make: exportBackup, restore: importBackup, restored: () => app.reload() }),
+    updateRow(),
+  ],
+  Display: [
+    settingRow('Theme', null, choice(THEMES, () => settings.theme, (theme) => app.setTheme(theme))),
+    backgroundRow(settings, backgrounds, () => app.applyBackground()),
+  ],
+});
+```
+
+`choice` is for buttons of which one is on, and `buttons` for any number of them.
+
+The list of unfinished games asks the game for them again whenever one has been thrown
+away. The question before that is the game's, because only the game knows what is lost:
+
+```ts
+unfinishedGames(
+  () =>
+    allSaves().map((saved) => ({
+      name: formatPuzzleId(saved.id),
+      what: `${BELTS[saved.id.level]} · ${saved.id.size}×${saved.id.size}`,
+      savedAt: saved.savedAt,
+      elapsedMs: saved.elapsedMs,
+      question: discardWords(saved.id),
+      resume: () => {
+        close();
+        app.playPuzzle(saved.id);
+      },
+      discard: () => discardGame(saved.id),
+    })),
+  (left) => {
+    app.refreshMenu();
+    if (left === 0) close();
+  },
+);
+```
+
+For the choice by number, `free` are the numbers still to be played. One that is under way
+is not among them, but can be typed in:
+
+```ts
+numberPicker({
+  size: 250,
+  free: unplayedNumbers(history, level),
+  underWay: (number) => hasSave({ level, number }),
+  name: (number) => formatPuzzleId({ level, number }),
+  play: (number) => {
+    close();
+    app.playPuzzle({ level, number });
+  },
+});
+```
+
+An icon of the game's own is drawn with the same pen, on a grid of 16:
+
+```ts
+import { icon, line } from '../kit/icons.ts';
+
+export const plusIcon = (size?: number) => icon(size, line('M8 3v10M3 8h10'));
+```
+
+The app icons are drawn by `tools/make-icons.ts`, which is run by hand when the drawing
+changes. It writes the four pictures that `index.html` and `manifest.webmanifest` name:
+
+```ts
+import { FIGURES, writeAppIcons } from './kit/app-icons.ts';
+
+writeAppIcons({
+  background: [250, 246, 236, 255],
+  draw(canvas, side, margin) {
+    const grid = side - margin * 2;
+    canvas.frame(margin, margin, grid, side * 0.03, INK);
+    canvas.strokes(FIGURES[7], margin + grid * 0.3, margin + grid * 0.2, grid * 0.4, grid * 0.6, side * 0.05, INK);
+  },
+});
+```
+
+An icon that is good at 512 can be unreadable at 48, which is what a task bar shows.
+`appIcon(artwork, 48)` gives that one to look at.
 
 ## Trying a game
 

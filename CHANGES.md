@@ -3,12 +3,30 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
-## Next
+## v10
 
-For boards with fewer than nine digits, as in Calcudoku, from 4 by 4 to 7 by 7:
+For a fifth game, Calcudoku. Its boards are 4 by 4 to 7 by 7, and it should not have to bring
+a fifth copy of what the other four have each written for themselves.
 
-- `web/hint.ts`: the shape of the board says how many digits there are, with `digits`. A game
-  that says nothing has nine, and gets the same hints as before.
+`web/hint.ts` works with fewer than nine digits. The shape of the board says how many there
+are, with `digits`. A game that says nothing has nine, and gets the same hints as before.
+
+Six new files:
+
+- `web/icons.ts`: the drawings on the buttons, and the pen for a game's own.
+- `web/theme.ts`: the button that goes from light to dark and back.
+- `web/settings.ts`: rows of buttons and switches in two sections, and the rows that are the
+  same in every game: the background, a backup, and asking for a new version.
+- `web/unfinished.ts`: the list of unfinished games, for a panel or for Stats.
+- `web/number-picker.ts`: a puzzle chosen by its number.
+- `build/app-icons.ts`: draws the icons for the home screen and the task bar.
+
+They bring no styles. The comment at the top of each says which class names it uses, and
+those are the ones that Killer, Sudoku Variants and Solduku have now.
+
+What a game has to do: nothing. The four games are as they were, and can go on with v9 until
+they next change. One that wants to use a new file names it once:
+`node tools/kit/kit.ts take v10 web/icons.ts web/theme.ts`.
 
 Beside the files:
 
