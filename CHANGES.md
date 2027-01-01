@@ -6,9 +6,10 @@ Newest first. A numbered heading is a version: once the tests have passed on
 ## v12
 
 `build/page.ts`: what the browser draws itself goes with the theme of the game: scrollbars, the
-track of the dial under Background, the arrows in the field for a puzzle's number. Until now the
-setting of the PC decided, so that on a light PC a white scrollbar stood beside a game at night, and
-on a dark PC a black one by day. A theme whose name ends in `day` is a light one, any other is dark.
+ring around a button that has the keyboard, the arrows in the field for a puzzle's number. Until now
+the setting of the PC decided, so that on a light PC a white scrollbar stood beside a game at night,
+and on a dark PC a black one by day. A theme whose name ends in `day` is a light one, any other is
+dark.
 
 Every build: the check for sentences that make their own grammar also sees them with a word
 like `first-time` before the thing that is counted.
