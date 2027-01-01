@@ -25,7 +25,7 @@
  *   typed       fast play loses nothing: a finger may slide as it lifts, and the next one come down before that
  *   slides      it may slide on every other button in a puzzle too, and on the one that closes what that has opened
  *   back        Back closes the panel on top, then leaves the puzzle, and only from the main page the game
- *   opens       in the colours it had last. If it does not start it says so, and gives the player a copy of the games
+ *   opens       in the colours it had last, scrollbars too. If it does not start it says so, and gives the player a copy of the games
  *
  * SIZE=1366x650 for another window. Below 1000 px wide it is a touch screen.
  * LETTERS=wide for letters as wide as GitHub's, where words need more room.
@@ -666,6 +666,21 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(600);
     const colours = (): Promise<string> => a.tab.read(`[document.documentElement.dataset.theme, document.querySelector('meta[name="theme-color"]').content, getComputedStyle(document.body).backgroundColor].join(', ')`);
     const night = await colours();
+
+    // What the browser draws itself, on a PC set to light and on a dark one.
+    const drawn: string[] = [];
+    for (const press of ['', 'Switch to day']) {
+      if (press) await a.tap(icon(press));
+      for (const value of ['light', 'dark']) {
+        await a.tab.raw('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+        await sleep(300);
+        drawn.push(await a.tab.read(`(() => { const n = document.createElement('i'); n.style.background = 'Canvas'; document.body.append(n); const c = getComputedStyle(n).backgroundColor; n.remove(); return Number(/\\d+/.exec(c)[0]) > 127 ? 'light' : 'dark'; })()`));
+      }
+    }
+    await a.tab.raw('Emulation.setEmulatedMedia', { features: [] });
+    await a.tap(icon('Switch to night'));
+    await sleep(600);
+    say(drawn.join() === 'dark,dark,light,light', `scrollbars on a light and a dark PC: ${drawn[0]} and ${drawn[1]} at night, ${drawn[2]} and ${drawn[3]} by day`);
 
     // From here on, every file comes from the host and not from the device.
     await a.tab.raw('Network.setBypassServiceWorker', { bypass: true });

@@ -39,7 +39,8 @@ Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 
 Killer and Sudoku Variants use all of them. Solduku counts no days in a row, has no
 backgrounds, needs no Shift for its digits, and finds the place for its panels in its own
-way. Kakuro has its own hints, and no choice by number. Calcudoku is still being built.
+way. Kakuro has its own hints, and no choice by number. Calcudoku has no backgrounds, and no
+choice by number.
 
 ## Taking a version into a game
 
@@ -95,7 +96,9 @@ export default defineConfig({
 ```
 
 `index.html` needs a title, a description, a `theme-color`, and the theme a new player
-gets: `<html lang="en" data-theme="day">`.
+gets: `<html lang="en" data-theme="day">`. What the browser draws itself, such as scrollbars,
+goes with the theme: light if its name ends in `day`, as in `baize-day`, and dark in any other.
+The setting of the PC makes no difference, and a `<meta name="color-scheme">` is not needed.
 
 `package.json`, with the check first:
 

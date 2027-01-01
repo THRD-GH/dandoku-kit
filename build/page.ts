@@ -8,6 +8,8 @@
  * - A title, a line and a picture for when a link to the game is shared.
  * - A short script that runs before anything is drawn. It gives the page the colours
  *   it had the last time, where it used to open in others for up to three seconds.
+ *   What the browser draws itself, such as a scrollbar, goes with them: light in a
+ *   theme whose name ends in `day`, and dark in any other.
  *   If the game does not start, it says so and offers a way out, where there used
  *   to be an empty page. And in a browser that stores nothing the game can still be
  *   played, for as long as the page is open.
@@ -93,8 +95,19 @@ try {
   Object.defineProperty(window, 'localStorage', { value: new Shelf(), configurable: true });
 }
 
+// Without this, scrollbars and the like go with the setting of the PC. The word "only" keeps
+// a phone from darkening a light page. A browser that does not know it stays with the line
+// before.
+function draw(theme) {
+  var light = /day$/.test(theme);
+  page.style.colorScheme = light ? 'light' : 'dark';
+  if (light) page.style.colorScheme = 'only light';
+}
+draw(page.getAttribute('data-theme'));
+
 function wear(theme, colour) {
   page.setAttribute('data-theme', theme);
+  draw(theme);
   document.querySelector('meta[name="theme-color"]').setAttribute('content', colour);
 }
 try {
@@ -146,7 +159,7 @@ function rescue(why, sure) {
   var box = document.createElement('div');
   box.className = 'rescue';
   box.setAttribute('role', 'alert');
-  box.style.cssText = 'position:fixed;inset:0;z-index:99;overflow:auto;padding:2rem 1rem;background:#fffdfa;color:#17273d;font:1rem/1.45 system-ui,sans-serif';
+  box.style.cssText = 'position:fixed;inset:0;z-index:99;overflow:auto;padding:2rem 1rem;color-scheme:light;background:#fffdfa;color:#17273d;font:1rem/1.45 system-ui,sans-serif';
   function add(tag, words, style) {
     var node = document.createElement(tag);
     node.textContent = words;

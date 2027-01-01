@@ -73,7 +73,7 @@ const BY_HAND = [
   // n === 1 ? 'entry' : 'entries', and the same for a single letter: cell${n === 1 ? '' : 's'}
   /(?:[=!]== 1|> 1|< 2|>= 2)\s*\?\s*(?:(['"`])[\w ]+\1\s*:\s*(['"`])[\w ]+\2|(['"`])\3\s*:\s*(['"`])e?s\4|(['"`])e?s\5\s*:\s*(['"`])\6)/g,
   // ${n} games, which one is not. "3 of ${size} puzzles" is right.
-  new RegExp(`(?<!\\bof )\\$\\{[^{}]+\\} (?:(?!(?:and|or|of|in|on|at|to|for|with|from|the|is|are)\\b)[a-z]+ ){0,2}(?:${THINGS})\\b`, 'g'),
+  new RegExp(`(?<!\\bof )\\$\\{[^{}]+\\} (?:(?!(?:and|or|of|in|on|at|to|for|with|from|the|is|are) )[a-z-]+ ){0,2}(?:${THINGS})\\b`, 'g'),
   // names.join(' and '), or a list function of its own
   /\.join\((['"`]) (?:and|or) \1\)|\.slice\(0, -1\)\.join\(/g,
   // a ${digit}, which can be an 8

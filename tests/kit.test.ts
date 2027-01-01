@@ -115,6 +115,8 @@ test('a sentence that makes its own grammar is found, in a game that uses the wo
     "toast(`The oldest, ${names.join(' and ')}, went.`);",
     "const all = `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;",
     'say(`R1C1 needs a ${digit}`);',
+    'say(`${n} first-time wins`);',
+    'say(`${n} in-progress games`);',
   ];
   const fine = [
     'toast(`${left} of ${size} puzzles`);',

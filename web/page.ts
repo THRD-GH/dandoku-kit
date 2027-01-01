@@ -15,7 +15,8 @@ const head = (): Head | undefined => (window as Window & { dandoku?: Head }).dan
 
 /**
  * Show a theme: `theme` goes on <html data-theme> for the stylesheet, and `colour` to
- * the bars of the browser and the phone. The next time, the page opens in them.
+ * the bars of the browser and the phone. Scrollbars go with it, light if the name ends
+ * in `day`. The next time, the page opens in them.
  */
 export function showTheme(theme: string, colour: string): void {
   document.documentElement.dataset.theme = theme;

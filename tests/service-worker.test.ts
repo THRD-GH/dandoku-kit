@@ -22,7 +22,7 @@ function build(name: string, options: WorkerOptions, extra: Record<string, strin
   return { dist, version: writeServiceWorker({ waitMs: 60, dist, ...options }) };
 }
 
-const GAMES = { killer: 'ks', sudoku: 'sv', solduku: 'sd', kakuro: 'kk' };
+const GAMES = { killer: 'ks', sudoku: 'sv', solduku: 'sd', kakuro: 'kk', calcudoku: 'kc' };
 const PACKS = /^packs\/level-\d+\.json$/;
 
 test('every game still opens offline, whichever was opened last', async () => {
@@ -51,7 +51,7 @@ test('an update clears this game\'s old copy and nobody else\'s', async () => {
   const worker = await address.visit('killer');
 
   const others = before.filter((name) => !name.startsWith('ks-'));
-  assert.equal(others.length, 3);
+  assert.equal(others.length, Object.keys(GAMES).length - 1);
   assert.deepEqual(address.names(), [...others, `ks-shell-${next.version}`].sort());
   address.host = 'off';
   assert.equal((await worker.open())?.body, 'killer, newer, page');

@@ -25,6 +25,9 @@ const KILLER = { slug: 'killer', prefix: 'ks', app: 'killer-sudoku' };
 function open(stored: Record<string, unknown> = {}, options = KILLER, { old = false, refuses = false } = {}) {
   const script = /<script>([\s\S]+?)<\/script>/.exec(pageWith(HTML, options))?.[1] ?? '';
   const attributes: Record<string, string> = { 'data-theme': 'day', colour: '#f4efe5' };
+  // Like a browser, it keeps what it had if it does not know a word.
+  let scheme = '';
+  const style = { set colorScheme(value: string) { if (!old || !value.includes('only')) scheme = value; } };
   const node = (tag: string): Record<string, unknown> => ({ tag, style: {}, children: [], setAttribute() {}, appendChild(child: unknown) { (this.children as unknown[]).push(child); }, click() { files.push(this.href as Blob); } });
   const box: Record<string, unknown>[] = [];
   const files: Blob[] = [];
@@ -42,7 +45,7 @@ function open(stored: Record<string, unknown> = {}, options = KILLER, { old = fa
   const window: Record<string, unknown> = {
     localStorage,
     document: {
-      documentElement: { setAttribute: (name: string, value: string) => (attributes[name] = value) },
+      documentElement: { style, getAttribute: (name: string) => attributes[name], setAttribute: (name: string, value: string) => (attributes[name] = value) },
       querySelector: (what: string) => (what === '.rescue' ? (box.length ? { remove: () => (box.length = 0) } : null) : { setAttribute: (_: string, value: string) => (attributes.colour = value) }),
       getElementById: () => app,
       createElement: node,
@@ -63,6 +66,7 @@ function open(stored: Record<string, unknown> = {}, options = KILLER, { old = fa
   const parts = (): Record<string, unknown>[] => (box[0]?.children ?? []) as Record<string, unknown>[];
   return {
     attributes,
+    scheme: () => scheme,
     localStorage,
     files,
     app,
@@ -110,6 +114,20 @@ test('the page opens in the colours it had last, and in the default ones the fir
   assert.deepEqual(first.attributes, { 'data-theme': 'night', colour: '#111c2b' });
   assert.deepEqual(open(first.localStorage).attributes, { 'data-theme': 'night', colour: '#111c2b' });
   assert.equal(open({ 'ks:v1:look': 'broken' }).attributes['data-theme'], 'day');
+});
+
+test('what the browser draws itself is as light or dark as the theme', () => {
+  const first = open();
+  assert.equal(first.scheme(), 'only light', 'in the theme of a new player, before the game has said anything');
+  for (const [theme, scheme] of Object.entries({ night: 'dark', contrast: 'dark', day: 'only light', 'baize-night': 'dark', 'baize-day': 'only light' })) {
+    first.head.look(theme, '#123456');
+    assert.equal(first.scheme(), scheme, theme);
+    assert.equal(open(first.localStorage).scheme(), scheme, `${theme}, the next time the page opens`);
+  }
+  const old = open({ 'ks:v1:look': ['night', '#111c2b'] }, KILLER, { old: true });
+  assert.equal(old.scheme(), 'dark');
+  old.head.look('day', '#f4efe5');
+  assert.equal(old.scheme(), 'light', 'in a browser that does not know the word "only"');
 });
 
 test('a browser that stores nothing: what the game stores is there until the page is closed', () => {
