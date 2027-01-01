@@ -221,7 +221,8 @@ export async function open(device: string) {
         await clear();
       } else {
         const cell = await tab.read(`${CELLS}.findIndex((c, i) => i > 8 && !${PRINTED} && !${ANSWER})`);
-        await tap(`${CELLS}[${cell}]`);
+        // A tap on the cell that is picked may let go of it.
+        if (!(await tab.read(`${CELLS}[${cell}].matches('.sel, .selected')`))) await tap(`${CELLS}[${cell}]`);
         await sleep(150);
         for (const digit of [5, 1, 9]) {
           await answer(digit);

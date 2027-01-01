@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { sleep, startBrowser, startHost, until } from './browser.ts';
 
 const WEB = new URL('../web/', import.meta.url);
-const FILES = ['words', 'dom', 'taps', 'panels', 'back', 'stored', 'updates', 'icons', 'theme', 'settings', 'unfinished', 'number-picker'];
+const FILES = ['words', 'dom', 'taps', 'panels', 'back', 'stored', 'updates', 'icons', 'theme', 'settings', 'holds', 'unfinished', 'number-picker'];
 const PAGE = `<!doctype html>
 <title>The kit</title>
 <meta name="viewport" content="width=device-width">

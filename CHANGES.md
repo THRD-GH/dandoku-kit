@@ -3,6 +3,28 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v13
+
+Keys that a player can set to want a hold, so that a stray tap does nothing, are made in one
+place, the new `web/holds.ts`. Four games had each written their own. They said it in different
+words, two of them had no light while a hold was under way, and in one a switch turned in
+Settings did nothing until the next puzzle.
+
+- `holdKey` makes such a key of a button. It asks for the setting at every press. A tap on a key
+  that wants a hold gets "Hold Check to use it.", and the title of the button is "Check (hold)".
+- `holdLetter` is the same key on the keyboard, where Shift takes the place of the hold.
+- `holdRow` is the row "Needs a hold" in Settings.
+
+`web/taps.ts`: with `light`, what the finger is on has the class `holding` while its hold is
+under way.
+
+`tests/play.ts`: the new case `holds` turns these switches with a puzzle open behind Settings,
+and tries every key by a tap and by a hold.
+
+What a game has to do: nothing if it has no such keys. The others take `web/holds.ts`, and what
+they had of their own for this can go. The stylesheet needs a colour for `.holding` that
+`:active` does not have, because the light goes out while the finger is still down.
+
 ## v12
 
 `build/page.ts`: what the browser draws itself goes with the theme of the game: scrollbars, the

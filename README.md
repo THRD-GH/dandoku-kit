@@ -30,6 +30,7 @@ game until that game takes a newer one.
 | `web/icons.ts` | The drawings on the buttons, and the pen for a game's own. |
 | `web/theme.ts` | Day, night and high contrast, and the button that goes from light to dark. Needs `web/dom.ts` and `web/icons.ts`. |
 | `web/settings.ts` | What Settings are made of, and the rows that are the same in every game: background, backup, updates. Needs `web/dom.ts`, `web/panels.ts`, `web/stored.ts`, `web/updates.ts` and `web/words.ts`. |
+| `web/holds.ts` | Keys that a player can set to want a hold, their letters on the keyboard, and the row for them in Settings. Needs `web/panels.ts`, `web/settings.ts` and `web/taps.ts`. |
 | `web/unfinished.ts` | The list of unfinished games, and all that is said of them elsewhere. Needs `web/dom.ts`, `web/icons.ts`, `web/panels.ts` and `web/words.ts`. |
 | `web/number-picker.ts` | A puzzle chosen by its number. Needs `web/dom.ts` and `web/panels.ts`. |
 | `build/app-icons.ts` | Draws the icons for the home screen and the task bar. |
@@ -38,8 +39,8 @@ Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 `src/kit/`. A game takes the ones it uses.
 
 Killer and Sudoku Variants use all of them. Solduku counts no days in a row, has no
-backgrounds, needs no Shift for its digits, and finds the place for its panels in its own
-way. Kakuro has its own hints, and no choice by number. Calcudoku has no backgrounds, and no
+backgrounds and no keys that want a hold, needs no Shift for its digits, and finds the place
+for its panels in its own way. Kakuro has its own hints, and no choice by number. Calcudoku has no backgrounds, and no
 choice by number.
 
 ## Taking a version into a game
@@ -260,6 +261,31 @@ Other buttons need nothing. The browser takes a finger that slides 8 px for a sc
 drops the press, even where there is nothing to scroll. There `web/taps.ts` gives it back,
 to every `<button>` and `role="switch"` that listens for a click, and to `bindTap` without
 `quick`. If the finger has gone a way in which the page or a list can scroll, it is a scroll.
+
+Some keys take work away or are counted, and a player can set them to want a hold, so that a
+stray tap does nothing. The game says what such a key is called, which setting it goes by and
+what it does. The same lines serve for its button and for its letter on the keyboard, where
+Shift takes the place of the hold:
+
+```ts
+import { holdKey, holdLetter, type HoldKey } from '../kit/holds.ts';
+
+const check: HoldKey = { name: 'Check', needsHold: () => settings.checkNeedsHold, act: () => this.check() };
+holdKey(checkButton, check);
+
+if (event.key === 'c') holdLetter(event, check);
+```
+
+The row in Settings takes the game's own names for them:
+
+```ts
+holdRow(settings, [['clearNeedsHold', 'Clear'], ['checkNeedsHold', 'Check']], () => saveSettings(settings)),
+```
+
+A switch counts at once, in the puzzle that is open as well. While a key is being held it has
+the class `holding`, and loses it as the hold goes off, with the finger still down. So that a
+player can see that, the stylesheet gives it a colour that `:active` does not have. Digits and
+anything else that is held get the same light from `bindTap`, with `light: true`.
 
 Keys are the game's own, apart from the digits:
 

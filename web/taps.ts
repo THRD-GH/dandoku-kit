@@ -34,6 +34,12 @@ export interface TapOptions {
   /** How long a hold takes. */
   longMs?: number;
   /**
+   * Give the part under the finger the class `holding` while its hold is under way: from when
+   * the finger lands until the hold goes off, or no longer would. The stylesheet makes a light of
+   * it. A function if a setting can change it while the control is on the page.
+   */
+  light?: boolean | (() => boolean);
+  /**
    * Take a tap although the finger slid to another part before it lifted. Right for a
    * grid, where a hurried tap ends in the next cell. Wrong for keys, where sliding off
    * is how a press is taken back.
@@ -85,6 +91,8 @@ interface Press {
   /** And not the mouse. */
   finger: boolean;
   hold: number | undefined;
+  /** Puts its light on or out, by whether the hold would still go off. */
+  relight?: () => void;
   /** Down for longer than a tap. */
   slow: boolean;
   /** Another finger has come down on the same control since. */
@@ -138,9 +146,17 @@ function begin(e: PointerEvent, control: HTMLElement, index: number): Press {
   return press;
 }
 
+/** The hold has gone off, or is not to. */
+function endHold(press: Press): void {
+  window.clearTimeout(press.hold);
+  press.hold = undefined;
+  press.relight?.();
+}
+
 function forget(id: number): void {
-  window.clearTimeout(presses.get(id)?.hold);
+  const press = presses.get(id);
   presses.delete(id);
+  if (press) endHold(press);
 }
 
 const moved = ({ from, at }: Press): number => Math.hypot(at.x - from.x, at.y - from.y);
@@ -241,7 +257,9 @@ if (typeof window !== 'undefined') {
     'pointermove',
     (e) => {
       const press = presses.get(e.pointerId);
-      if (press) press.at = { x: e.clientX, y: e.clientY };
+      if (!press) return;
+      press.at = { x: e.clientX, y: e.clientY };
+      press.relight?.();
     },
     true,
   );
@@ -259,6 +277,7 @@ if (typeof window !== 'undefined') {
     const press = presses.get(taken);
     if (!press) return;
     press.at = { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+    press.relight?.();
     // It may turn on the way, and pull the page along after all.
     if (pulls(press)) forget(taken);
   };
@@ -315,6 +334,12 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
     return under !== null && control.contains(under) ? indexOf(under) : -1;
   };
 
+  /** All of the part that a node is in. */
+  const whole = (node: Element, index: number): Element => {
+    const around = node.parentElement;
+    return node !== control && around !== null && indexOf(around) === index ? whole(around, index) : node;
+  };
+
   /** Gone too far for a tap. */
   const swiped = (press: Press): boolean =>
     !opts.forgiveDrift && moved(press) > SWIPE_PX && (opts.quick ? partUnder(press) !== press.index : press.finger);
@@ -365,15 +390,29 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
     const index = indexOf(e.target as Element);
     // Two thumbs may type at once, so every finger has a press of its own. But the second
     // ends the hold of the first, and a thumb that only rests there does nothing.
-    if (index >= 0) for (const other of presses.values()) if (other.control === control) other.joined = true;
+    if (index >= 0) {
+      for (const other of presses.values()) {
+        if (other.control !== control) continue;
+        other.joined = true;
+        other.relight?.();
+      }
+    }
     const press = begin(e, control, index);
     press.lift = (target, at) => lift(press, target, at);
     if (index < 0) return;
+    // Not if it has slid off to something else.
+    const stays = (): boolean => !press.joined && partUnder(press) === index;
     press.hold = window.setTimeout(() => {
+      endHold(press);
       press.slow = true;
-      // Not if it has slid off to something else.
-      if (!press.joined && partUnder(press) === index) opts.onLong?.(index);
+      if (stays()) opts.onLong?.(index);
     }, opts.longMs ?? LONG_MS);
+    const { light = false } = opts;
+    if (typeof light === 'function' ? light() : light) {
+      const part = whole(e.target as Element, index);
+      press.relight = () => void part.classList.toggle('holding', press.hold !== undefined && stays());
+      press.relight();
+    }
     if (opts.tapOnDown) opts.onTap?.(index);
     else if (opts.quick) {
       press.hurry = (at) => {
@@ -396,7 +435,7 @@ export function bindTap(control: HTMLElement, opts: TapOptions, indexOf: (node: 
   control.addEventListener('pointerleave', (e) => {
     const press = presses.get(e.pointerId);
     // The browser says so as well when it takes a finger that is still there.
-    if (press?.control === control && e.pointerId !== taken) window.clearTimeout(press.hold);
+    if (press?.control === control && e.pointerId !== taken) endHold(press);
   });
 
   // A slower pair that is a double click to the browser. One counted above has emptied `taps`.

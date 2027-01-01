@@ -24,6 +24,7 @@
  *   hurried     a second tap in the same place, after a page has come up or a panel was closed, does nothing
  *   typed       fast play loses nothing: a finger may slide as it lifts, and the next one come down before that
  *   slides      it may slide on every other button in a puzzle too, and on the one that closes what that has opened
+ *   holds       a key that is set to want a hold asks for it, lights up under the finger, and a switch counts at once
  *   back        Back closes the panel on top, then leaves the puzzle, and only from the main page the game
  *   opens       in the colours it had last, scrollbars too. If it does not start it says so, and gives the player a copy of the games
  *
@@ -599,6 +600,82 @@ const cases: Record<string, () => Promise<void>> = {
     }
     say(names.length > 0 && lost.length === 0, `${names.length} buttons in a puzzle, pressed with a finger that slides 20 px as it lifts: ${lost.length > 0 ? `NO ANSWER from ${lost.join(', ')}` : 'all answered'}`);
     say(opened.length > 0 && stuck.length === 0, `${opened.length} of them opened a panel, closed in the same way: ${stuck.length > 0 ? `NOT the one from ${stuck.join(', ')}` : 'all closed'}`);
+  },
+
+  async holds() {
+    const a = await open(await browser.player());
+    await a.go();
+    await a.start();
+    await a.enter();
+    /** All the switches in the row, turned on or off with the puzzle open behind Settings. What they are called. */
+    const set = async (on: boolean): Promise<string[]> => {
+      await a.tap(MENU);
+      await sleep(600);
+      await a.tap(`${BUTTONS}.find((b) => /^settings/i.test(b.textContent.trim()))`);
+      await sleep(600);
+      const names = await a.tab.read(`[...document.querySelectorAll('.setting')].filter((it) => it.textContent.startsWith('Needs a hold')).flatMap((row) => [...row.querySelectorAll('button')]).map((b) => { if ((b.getAttribute('aria-pressed') === 'true') !== ${on}) b.click(); return b.textContent.trim(); })`);
+      await a.clear();
+      return names;
+    };
+    const key = (name: string): string => `[...document.querySelectorAll('.play button')].find((b) => b.offsetParent && (b.getAttribute('aria-label') ?? b.textContent).trim().toLowerCase() === '${name.toLowerCase()}')`;
+    const said = (): Promise<string> => a.tab.read(`document.querySelector('.toast')?.textContent ?? ''`);
+    /** What a press can change: the board, a message, a panel, what is written beside the board. */
+    const shown = (): Promise<string> => a.tab.read(`[${PANELS}.length, document.querySelector('.play').innerText, ...[...document.querySelectorAll('.toast')].map((it) => it.textContent), ...${CELLS}.map((c) => c.className + c.textContent)].join('|')`);
+    /** What is said about a key, if anything, and whether it did its work. */
+    const after = async (press: () => Promise<unknown>): Promise<{ words: string; worked: boolean }> => {
+      await a.tab.read(`document.querySelector('.toast')?.remove()`);
+      const before = await shown();
+      await press();
+      await sleep(250);
+      const words = await said();
+      return { words, worked: !/^Hold |needs Shift/.test(words) && (await shown()) !== before };
+    };
+    const held = async (on: boolean, at: Spot): Promise<void> => {
+      if (touch) await a.finger(0, on ? at : null);
+      else await a.tab.raw('Input.dispatchMouseEvent', { type: on ? 'mousePressed' : 'mouseReleased', ...at, button: 'left', clickCount: 1 });
+    };
+    /** Clear and Undo need something to take away. */
+    const ready = async (name: string): Promise<void> => {
+      if (/clear|undo/i.test(name)) await a.enter();
+    };
+
+    const names = await set(true);
+    if (names.length === 0) return;
+    const wrongs: string[] = [];
+    for (const name of names) {
+      await ready(name);
+      const asks = await after(() => a.tap(key(name)));
+      if (!asks.words.startsWith(`Hold ${name}`)) wrongs.push(`a tap on ${name} ${asks.words ? `says "${asks.words}"` : 'says nothing'}`);
+      if (!(await a.tab.read(`${key(name)}.title.includes('(hold)')`))) wrongs.push(`the title of ${name} does not say so`);
+      const at = await a.spot(key(name));
+      const light = (): Promise<boolean> => a.tab.read(`Boolean(${key(name)}?.matches('.holding'))`);
+      const hold = await after(async () => {
+        await held(true, at);
+        if (!(await light())) wrongs.push(`${name} has no light`);
+        await sleep(600);
+        if (await light()) wrongs.push(`the light on ${name} stays on`);
+        await held(false, at);
+      });
+      if (!hold.worked) wrongs.push(`${name} does nothing when it is held`);
+      await a.clear();
+    }
+    for (const [name, letter] of [['Hint', 'h'], ['Check', 'c']]) {
+      if (!names.includes(name)) continue;
+      const { words } = await after(() => a.key(letter, `Key${letter.toUpperCase()}`, letter.toUpperCase().charCodeAt(0)));
+      if (words !== `${name} needs Shift+${letter.toUpperCase()}.`) wrongs.push(`${letter} on the keyboard ${words ? `says "${words}"` : 'says nothing'}`);
+      await a.clear();
+    }
+    say(wrongs.length === 0, `${names.join(', ')} set to want a hold in an open puzzle: ${wrongs.join('; ') || 'each asks for it, and works when it is held'}`);
+
+    await set(false);
+    const deaf: string[] = [];
+    for (const name of names) {
+      await ready(name);
+      const tapped = await after(() => a.tap(key(name)));
+      if (!tapped.worked || (await a.tab.read(`${key(name)}.title.includes('(hold)')`))) deaf.push(name);
+      await a.clear();
+    }
+    say(deaf.length === 0, `and set back: ${deaf.length === 0 ? 'each works on a tap' : `NOT ${deaf.join(', ')}`}`);
   },
 
   async back() {
