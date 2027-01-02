@@ -15,7 +15,7 @@
  *   readable    no word on a button is cut off, on any page, and the board keeps its colours in Windows' contrast mode
  *   keys        Shift and a digit enters it, from the number pad as well
  *   closed      a page that is closed still puts its time down
- *   finished    the finished board can be looked at again until another puzzle is started
+ *   finished    the win box stands beside the board if the keys do, and the finished board can be looked at again until another puzzle is started
  *   twice       played in a second tab: the first takes it in and overwrites nothing
  *   solved      solved in a second tab: no other tab offers it, brings it back or loses the result
  *   full        no room in the browser's storage: the entries stay on the board
@@ -35,7 +35,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep, until } from './browser.ts';
-import { ANSWER, BUTTONS, CELLS, CUT_OFF, DONE, FINISHED, FITS, HAND, HARMLESS, HOME, KEPT, MENU, ON_BOARD, OPEN, OUT, PANELS, PRINTED, RESUME, UNTIMED, browser, cards, folder, game, host, icon, nearlySolved, open, settles, touch, width, type Copy } from './player.ts';
+import { ANSWER, BUTTONS, CELLS, CUT_OFF, DONE, FINISHED, FITS, HAND, HARMLESS, HOME, KEPT, MENU, ON_BOARD, OPEN, OUT, PANELS, PRINTED, RESUME, UNTIMED, WIN_BOX, browser, cards, folder, game, host, icon, nearlySolved, open, settles, touch, width, type Copy } from './player.ts';
 
 /** Longer than any run takes. After it the browser is closed, whatever it is doing. */
 const LIMIT = 300_000;
@@ -188,7 +188,20 @@ const cases: Record<string, () => Promise<void>> = {
     const a = await open(await browser.player());
     const last = await nearlySolved(a);
     await a.resume();
-    await a.solve(last);
+    await a.solve(last, true);
+    // Under the board there is no room for the box, so there it may cover some of it.
+    const { beside, covers, off } = await a.tab.read(`(() => {
+      const at = (it) => it?.getBoundingClientRect();
+      const [board, keys, dojo] = ['.play .board', '.play ${cards ? '.hand-row' : '.key'}', '.fireworks-dojo'].map((it) => at(document.querySelector(it)));
+      const box = at(${WIN_BOX});
+      const apart = (one, other) => one.right <= other.left + 1 || other.right <= one.left + 1;
+      const under = box.top >= board.bottom - 1 || box.bottom <= board.top + 1;
+      return { beside: apart(board, keys), covers: !apart(board, box) && !under, off: dojo ? Math.round(Math.abs(dojo.left + dojo.right - box.left - box.right) / 2) : 0 };
+    })()`);
+    const amiss = [beside && covers && 'COVERS THE BOARD although the keys stand beside it', off > 2 && `its dojo HANGS IN THE AIR, ${off} px from the middle`].filter(Boolean);
+    say(amiss.length === 0, `the win box: ${amiss.join(', ') || (covers ? 'at the foot of the window, over some of the board' : 'the whole board is in sight')}`);
+    await a.key('Escape', 'Escape', 27);
+    await until('the win box closes', 3000, () => a.tab.read(`!${WIN_BOX}`));
     const was = await a.look();
     const compare = async (when: string): Promise<void> => {
       await sleep(500);

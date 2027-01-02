@@ -13,10 +13,10 @@
 
 export interface FireworksOptions {
   /**
-   * What the show stands on: the panel announcing the win. The dojo is drawn on
-   * its top edge and the fireworks go off above and around it. When the panel
-   * sits in a stacking context of its own, as an overlay's shade gives it, the
-   * show goes in just behind the panel, so no spark covers what it says.
+   * What the show stands on: the panel announcing the win. The dojo is drawn in
+   * the middle of its top edge and the fireworks go off above and around it. When
+   * the panel sits in a stacking context of its own, as an overlay's shade gives
+   * it, the show goes in just behind the panel, so no spark covers what it says.
    * Without a panel, or without room above it, the fireworks take the top of
    * the window and the dojo is left out.
    */
@@ -203,14 +203,15 @@ export function stage(width: number, height: number, options: FireworksOptions):
   const band = Math.min(width * 0.92, 1100);
   const room = floor - 8;
   if (options.dojo !== false && room >= 150) {
-    // As tall as the room allows within reason, and never wider than most of the window.
-    const w = Math.min(Math.min(Math.max(room * 0.42, 60), 150) / DOJO_HEIGHT, width * 0.7);
+    // As tall as the room allows within reason, and never wider than most of what it stands on.
+    const w = Math.min(Math.min(Math.max(room * 0.42, 60), 150) / DOJO_HEIGHT, width * 0.7, rect ? rect.width * 0.8 : width);
     const roof = floor - w * DOJO_HEIGHT;
     const skyTop = Math.min(reach * 0.5 + 6, roof * 0.45);
     return {
       width,
       height,
-      dojo: { cx: width / 2, base: floor, w },
+      // A panel beside the board is not in the middle of the window.
+      dojo: { cx: rect ? rect.left + rect.width / 2 : width / 2, base: floor, w },
       reach,
       skyTop,
       skyBottom: Math.max(skyTop, roof - reach * 0.3),

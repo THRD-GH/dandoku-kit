@@ -3,7 +3,21 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v15
+
+The dojo of the fireworks stands in the middle of the panel it is given, and is never wider than
+that. Until now it was drawn in the middle of the window. In a low, wide window the panel after a
+win stands beside the board, and the dojo hung in the air next to it.
+
+`tests/play.ts`: the case `finished` looks at that panel too. Where the keys stand beside the
+board, it may not cover any of the board, and the dojo has to stand on it.
+
+What a game has to do: nothing. Two games left the building out there, with `dojo:`, and no longer
+need to.
+
 ## v14
+
+It has no tag of its own, because v15 came out in the same push.
 
 The looks of what the kit draws are in one place as well, the new `web/parts.css`: buttons, tabs,
 panels, messages, Settings, the list of unfinished games and the choice by number. Every game had

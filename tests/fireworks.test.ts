@@ -14,6 +14,7 @@ const panel = (left: number, top: number, width: number, height: number) =>
 const SCREENS = [
   { name: 'a phone, with the panel at the bottom', width: 375, height: 667, above: panel(16, 447, 343, 204) },
   { name: 'a desktop, with the panel in the middle', width: 1280, height: 800, above: panel(384, 308, 512, 184) },
+  { name: 'a laptop, with the panel beside the board', width: 1366, height: 650, above: panel(227, 172, 264, 307) },
   { name: 'a desktop without a panel', width: 1280, height: 800, above: null },
 ];
 
@@ -27,6 +28,18 @@ test('every rocket climbs at least 30 degrees and bursts on the screen', () => {
         assert.ok(toX >= 0 && toX <= width, `${name}: a burst left the screen`);
       }
     }
+  }
+});
+
+test('the dojo stands in the middle of the panel, wherever that is, and is no wider', () => {
+  for (const { name, width, height, above } of SCREENS) {
+    if (!above) continue;
+    const { left, right, top } = above.getBoundingClientRect();
+    const { dojo } = stage(width, height, { above });
+    assert.ok(dojo, `${name}: no dojo`);
+    assert.equal(dojo.cx, (left + right) / 2, `${name}: beside the panel`);
+    assert.equal(dojo.base, top, `${name}: not on the panel`);
+    assert.ok(dojo.w < right - left, `${name}: wider than the panel`);
   }
 });
 
