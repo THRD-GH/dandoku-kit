@@ -21,7 +21,7 @@ export function offerRewind(title: string, steps: number, rewind: () => void, pa
   const go = el('button', { class: 'btn primary' }, 'Rewind');
   const panel = el(
     'div',
-    { class: 'panel' },
+    { class: page ? 'panel hint' : 'panel' },
     el('h2', {}, title),
     el(
       'p',

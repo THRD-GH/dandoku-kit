@@ -472,7 +472,6 @@ test('Rewind keeps off the cells that Check has marked, if it is told where they
     document.querySelector('style')!.textContent += '.panel { position: absolute; box-sizing: border-box; margin: 0; }';
     kit.offerRewind('1 wrong entry', 2, () => {}, { board, buttons, spots: [wrong], widest: 300 });
   });
-  const { sheet, top } = await page.run(() => ({ sheet: document.querySelector('.overlay')!.className, top: document.querySelector('.panel')!.getBoundingClientRect().top }));
-  assert.match(sheet, /hint-sheet/);
+  const top = await page.run(() => document.querySelector('.hint-sheet .panel.hint')?.getBoundingClientRect().top);
   assert.ok(top >= 290, `the panel begins at ${top}, and the cell ends at 290`);
 });
