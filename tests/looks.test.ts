@@ -9,7 +9,8 @@ declare const kit: typeof import('../web/dom.ts') &
   typeof import('../web/theme.ts') &
   typeof import('../web/settings.ts') &
   typeof import('../web/unfinished.ts') &
-  typeof import('../web/number-picker.ts');
+  typeof import('../web/number-picker.ts') &
+  typeof import('../web/footer.ts');
 
 const WEB = new URL('../web/', import.meta.url);
 /** A file without its comments. They begin a line, and 'image/*' does not. */
@@ -74,6 +75,7 @@ function everything(question: boolean): void {
     kit.unfinishedGames(() => games, () => {}),
     kit.throwAllAway(() => games, () => {}),
     kit.numberPicker({ size: 5000, free, name: (n) => `KAM2-${n}`, play: () => {} }),
+    kit.footer(),
   );
   if (question) kit.confirmDialog('Throw away all 12 unfinished games? Their progress goes. Best times stay, and puzzles you have not solved go back into the pool.', () => {}, 'Throw away');
   kit.toast('Only 40 unfinished games are kept. The oldest, KAM2-4999 and KAM2-5000, were removed.');
@@ -124,6 +126,23 @@ test('an unfinished game has two lines, and no part of them is broken', async ()
       assert.ok(what > name + 10, `the belt below them at ${width}`);
       assert.ok(high < 24, `each on one line at ${width}, and not ${high} high`);
     }
+  }
+});
+
+test('the way to the other games can be hit, and a tap beside it does nothing', async () => {
+  await page.open(everything, false);
+  for (const width of [280, 390, 1366]) {
+    await resize(width, 700);
+    const [link, build]: { left: number; top: number; width: number; height: number }[] = await page.run(() =>
+      [...document.querySelector('.main-footer')!.children].map((it) => {
+        const { left, top, width, height } = it.getBoundingClientRect();
+        return { left, top, width, height };
+      }),
+    );
+    assert.equal(link.height, 40, `on one line at ${width}`);
+    assert.ok(link.width < 260, `as wide as its words, and not ${link.width}`);
+    assert.ok(Math.abs(link.left + link.width / 2 - width / 2) < 1, `in the middle at ${width}`);
+    assert.ok(build.top >= link.top + link.height && build.height < 24, `the build line below it, on one line at ${width}`);
   }
 });
 

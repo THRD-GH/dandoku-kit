@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { sleep, startBrowser, startHost, until } from './browser.ts';
 
 const WEB = new URL('../web/', import.meta.url);
-const FILES = ['words', 'dom', 'taps', 'panels', 'back', 'stored', 'updates', 'icons', 'theme', 'settings', 'holds', 'unfinished', 'number-picker', 'keep-clear', 'rewind'];
+const FILES = ['words', 'dom', 'taps', 'panels', 'back', 'stored', 'updates', 'icons', 'theme', 'settings', 'holds', 'unfinished', 'number-picker', 'keep-clear', 'rewind', 'footer'];
 /** Buttons and panels where the test puts them, and the least that they need to be seen. */
 const PLACES = `
   html, body { margin: 0; overscroll-behavior: none; user-select: none; }

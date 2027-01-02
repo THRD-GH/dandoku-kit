@@ -1,4 +1,4 @@
-/** The parts a game's pages are put together from: icons, the theme button, Settings, the unfinished games, the choice by number and Rewind. */
+/** The parts a game's pages are put together from: icons, the theme button, Settings, the unfinished games, the choice by number, Rewind and the foot of the main page. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sleep } from './browser.ts';
@@ -12,7 +12,8 @@ declare const kit: typeof import('../web/dom.ts') &
   typeof import('../web/settings.ts') &
   typeof import('../web/unfinished.ts') &
   typeof import('../web/number-picker.ts') &
-  typeof import('../web/rewind.ts');
+  typeof import('../web/rewind.ts') &
+  typeof import('../web/footer.ts');
 declare const log: string[];
 
 const page = await smallPage();
@@ -474,4 +475,15 @@ test('Rewind keeps off the cells that Check has marked, if it is told where they
   });
   const top = await page.run(() => document.querySelector('.hint-sheet .panel.hint')?.getBoundingClientRect().top);
   assert.ok(top >= 290, `the panel begins at ${top}, and the cell ends at 290`);
+});
+
+// --------------------------------------------------------- the foot of the main page
+
+test('the foot of the main page leads to the other games, and says which build this is', async () => {
+  await open(() => document.querySelector('#app')!.append(kit.footer()));
+  const [link, build] = await texts('.main-footer > *');
+  assert.equal(link, 'More games on DanDoku ›');
+  assert.match(build, /^build abc1234 · .*2026/);
+  // A game can be at any address, but always one folder below the home page.
+  assert.deepEqual(await attribute('.main-footer a', 'href'), ['../']);
 });

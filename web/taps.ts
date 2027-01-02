@@ -8,7 +8,8 @@
  *
  * The browser takes a finger that slides 8 px, little more than a millimetre, for a scroll,
  * and the press away with it, even where there is nothing to scroll. There the press is
- * given back, also to a button that only listens for a click. Nothing has to be done for it.
+ * given back, also to a link or a button that only listens for a click. Nothing has to be done
+ * for it.
  *
  * Import this before the first page is drawn, or its first press is not known here.
  */
@@ -236,9 +237,9 @@ if (typeof window !== 'undefined') {
     true,
   );
   window.addEventListener('pointerup', (e) => void (lastPointer = when(e)), true);
-  // Once the control it is on has had its turn. What is left is a button that listens for a click.
+  // Once the control it is on has had its turn. What is left is one that listens for a click.
   window.addEventListener('pointerdown', (e) => {
-    const button = (e.target as Element).closest<HTMLElement>('button, [role="switch"]');
+    const button = (e.target as Element).closest<HTMLElement>('button, a[href], [role="switch"]');
     if (button === null || e.pointerType === 'mouse' || (presses.get(e.pointerId)?.index ?? -1) >= 0) return;
     const press = begin(e, button, 0);
     press.hold = window.setTimeout(() => (press.slow = true), LONG_MS);

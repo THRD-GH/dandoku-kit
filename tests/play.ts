@@ -25,7 +25,7 @@
  *   typed       fast play loses nothing: a finger may slide as it lifts, and the next one come down before that
  *   slides      it may slide on every other button in a puzzle too, and on the one that closes what that has opened
  *   holds       a key that is set to want a hold asks for it, lights up under the finger, and a switch counts at once
- *   back        Back closes the panel on top, then leaves the puzzle, and only from the main page the game
+ *   back        Back closes the panel on top, then leaves the puzzle, and only from the main page the game. At its foot is the way to the other games
  *   opens       in the colours it had last, scrollbars too. If it does not start it says so, and gives the player a copy of the games
  *
  * SIZE=1366x650 for another window. Below 1000 px wide it is a touch screen.
@@ -770,6 +770,18 @@ const cases: Record<string, () => Promise<void>> = {
     await a.resume();
     await a.solve(last, true);
     await back('the win box open', 'a puzzle', 'the main page');
+
+    const link = `document.querySelector('.main-footer .more-games')`;
+    const path = (): Promise<string> => a.tab.read('location.pathname');
+    const build = await a.tab.read(`(() => { const it = document.querySelector('.main-footer .build-stamp'); return it?.offsetParent ? it.textContent : 'no build line'; })()`);
+    if (await a.tab.read(`!${link}?.offsetParent`)) return say(false, `no link to the other games at the foot of the main page, and ${build}`);
+    await a.tap(link);
+    await until('another page', 5000, async () => (await path()) !== `/${game.slug}/`).catch(() => {});
+    const there = await path();
+    const { currentIndex, entries } = await history();
+    await a.tab.raw('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id });
+    await until('the main page', 9000, () => a.tab.read(`Boolean(${link})`)).catch(() => {});
+    say(there === '/' && (await path()) === `/${game.slug}/` && /^build /.test(build), `"${await a.tab.read(`${link}?.textContent`)}" leads to ${there}, and Back from there to ${await path()}; below it "${build}"`);
   },
 
   async opens() {

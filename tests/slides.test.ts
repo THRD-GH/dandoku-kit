@@ -59,6 +59,18 @@ test('a finger may slide on any button where nothing scrolls', async () => {
   assert.deepEqual(await page.flick('#check', 0, 20), [], 'one that is switched off');
 });
 
+test('a finger may slide on a link, and it is followed once', async () => {
+  await page.open(() => {
+    document.querySelector('#app')!.append(kit.el('a', { id: 'link', href: '#there', style: 'position: absolute; left: 100px; top: 300px; line-height: 40px' }, 'More games'));
+    window.addEventListener('hashchange', () => log.push(location.hash));
+  });
+  for (const [dx, dy] of [[0, 0], ...WAYS]) {
+    assert.deepEqual(await page.flick('#link', dx, dy), ['#there'], `slid ${dx}, ${dy}`);
+    await page.run(() => history.replaceState(null, '', '#'));
+  }
+  assert.deepEqual(await page.flick('#link', 0, 120), [], 'a swipe');
+});
+
 test('where something scrolls, a finger that goes that way pulls it', async () => {
   for (const place of ['long page', 'long list'] as const) {
     await page.open(buttons, place);

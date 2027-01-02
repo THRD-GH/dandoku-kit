@@ -36,15 +36,17 @@ game until that game takes a newer one.
 | `web/number-picker.ts` | A puzzle chosen by its number. Needs `web/dom.ts` and `web/panels.ts`. |
 | `web/steps.ts` | Undo and redo, and what of them is stored, so that undo goes back to the start of a game after a break as well. |
 | `web/rewind.ts` | The question before "Rewind to before a mistake". Needs `web/dom.ts`, `web/keep-clear.ts`, `web/panels.ts` and `web/words.ts`. |
+| `web/footer.ts` | The foot of the main page: the way to the other games, and which build this is. Needs `web/dom.ts`. |
 | `build/app-icons.ts` | Draws the icons for the home screen and the task bar. |
 
 Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 `src/kit/`. A game takes the ones it uses.
 
-Killer and Sudoku Variants use all but the last two in `web/`: they do the same in code of their
-own, and store the same. Solduku counts no days in a row, has no backgrounds and no keys that want
-a hold, needs no Shift for its digits, and finds the place for its panels in its own way. Its steps
-are cards. Kakuro has its own hints, and no choice by number. Calcudoku has no choice by number.
+Killer and Sudoku Variants use all but `web/steps.ts` and `web/rewind.ts`: they do the same in code
+of their own, and store the same. Solduku counts no days in a row, has no backgrounds and no keys
+that want a hold, needs no Shift for its digits, and finds the place for its panels in its own way.
+Its steps are cards. Kakuro has its own hints, and no choice by number. Calcudoku has no choice by
+number.
 
 Solduku looks different on purpose, with round corners, soft shadows and themes of its own. Its
 stylesheet changes more of `web/parts.css` than the others do, and that is not to be levelled.
@@ -564,6 +566,19 @@ writeAppIcons({
 An icon that is good at 512 can be unreadable at 48, which is what a task bar shows.
 `appIcon(artwork, 48)` gives that one to look at.
 
+The last thing on the main page is a link to the home page with the other games, and below it the
+build line:
+
+```ts
+import { footer } from '../kit/footer.ts';
+
+page.append(footer());
+```
+
+Where the page has two columns it stands at the foot of one of them. With a picture behind the
+page it needs a ground of its own, as everything else that is to be read. A game with a ring of
+its own around whatever has the keyboard names `a:focus-visible` there as well.
+
 ### Looks
 
 `web/parts.css` has the looks of everything that these files draw, and of what a game builds its
@@ -598,8 +613,8 @@ What is to be different in a game stands in its own stylesheet, in one of three 
 }
 ```
 
-The board, the keys, the bar over them, the main page and the picture behind it all are the
-game's own.
+The board, the keys, the bar over them, the main page down to its foot and the picture behind it
+all are the game's own.
 
 Cascade layers need Safari 15.4, Chrome 99 or Firefox 97. On an iPhone the scripts ask for the
 same version already, with `.at()`.
@@ -630,7 +645,7 @@ It finds out by itself which game it is, uses one browser and takes about three 
 | `hurried` | A second tap in the same place, right after a page has come up or a panel was closed with its own button, does nothing. Any other press answers at once, and so does the second of two taps beside a panel. |
 | `typed` | Fast play loses nothing: a finger may slide as it lifts, and the next one come down before that. A swipe across the keys does nothing. |
 | `slides` | A finger may slide on every other button in a puzzle too, and on the one that closes the panel it has opened. |
-| `back` | Back closes the panel on top, then leads from the puzzle to the main page, and only from there out of the game. |
+| `back` | Back closes the panel on top, then leads from the puzzle to the main page, and only from there out of the game. The link at the foot of that page leads to the other games, and Back from there to the game. |
 | `opens` | The page opens in the colours it had last. If the game does not start it says so, and the copy of the games it saves can be brought back. |
 
 `play.ts dist twice,full` tries only those two, and `SIZE=1366x650` uses another

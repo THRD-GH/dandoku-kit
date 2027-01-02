@@ -3,6 +3,20 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v17
+
+The foot of the main page is the same in every game: a link to the home page with the other games,
+and below it the build line. Somebody who came by a shared link, or from the home screen of a
+phone, had no way to the other games and did not know that there are any.
+
+- `web/footer.ts` is new, and `web/parts.css` has its looks.
+- `web/taps.ts`: a finger may slide on a link as it may on a button.
+
+`tests/play.ts`: the case `back` presses the link, and Back has to lead to the game again.
+
+What a game has to do: put `footer()` at the end of its main page in place of its own build line,
+and take its own rules for that line out of its stylesheet.
+
 ## v16
 
 Undo goes back to the start of a game, after a break and after a new version as well. Killer,

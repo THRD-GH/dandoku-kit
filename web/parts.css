@@ -1,10 +1,12 @@
 /*
  * How the parts look that the kit draws: buttons, tabs, panels and messages, Settings, the list
- * of unfinished games and the choice by number. Import it before the game's own stylesheet.
+ * of unfinished games, the choice by number and the foot of the main page. Import it before the
+ * game's own stylesheet.
  *
  * The colours and the letters are the game's: --bg, --panel, --panel-2, --line, --line-strong,
  * --text, --dim, --accent, --accent-dim, --shadow, --sel, --error, --coral, --primary-bg,
- * --primary-text, --font-ui and --font-mono. --radius is 2px where a game does not say.
+ * --primary-text, --font-ui and --font-mono. --radius is 2px where a game does not say, and
+ * --accent-text is --accent: a game that has small words in that colour can give a darker one.
  *
  * All of it is in the cascade layer `kit`, and a game says in its own stylesheet what is to be
  * different there. Where it says so decides what it wins over:
@@ -644,5 +646,39 @@
     padding: 9px 2px;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- the foot of the main page ---------- */
+
+  .main-footer {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+  }
+
+  /* Only as wide as its words: a tap beside them does not leave the game. */
+  .more-games {
+    padding: 0 16px;
+    color: var(--accent-text, var(--accent));
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 40px;
+    text-decoration: none;
+    touch-action: manipulation;
+  }
+
+  .more-games:is(:hover, :active) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .build-stamp {
+    margin: 0;
+    color: var(--dim);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
   }
 }
