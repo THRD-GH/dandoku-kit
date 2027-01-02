@@ -2,7 +2,7 @@
  * What a game's Settings are made of: a row of buttons, a switch, and the rows that are the
  * same in every game. What is set, and what has to happen then, is up to the game.
  *
- * The look is up to its stylesheet: `.setting` for a row, with the name in `.label` and a
+ * The looks are in parts.css: `.setting` for a row, with the name in `.label` and a
  * line about it in `small`, and `.setting.stacked` where the buttons are underneath; `.tabs`
  * for a row of `.btn`, and `.switch`, both with `.on`; `.bg-grid`, `.bg-thumb` and `.bg-dim`
  * for the backgrounds; `.section-tabs` for the choice between the two sections.

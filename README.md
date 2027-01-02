@@ -10,11 +10,12 @@ game until that game takes a newer one.
 |---|---|
 | `build/service-worker.ts` | Writes `dist/sw.js` after a build, so that the game opens without a connection. |
 | `build/stamp.ts` | The commit and time a game shows as its build. |
-| `build/kit.ts` | Takes a version of the kit into a game. Checks the copy that is there, and the grammar of the game's own sentences. |
+| `build/kit.ts` | Takes a version of the kit into a game. Checks the copy that is there, the grammar of the game's own sentences, and the colours that the stylesheets need. |
 | `build/page.ts`, `web/page.ts` | The head of the page: its colours before anything is drawn, the card for a shared link, and what is said if the game does not start. Makes a game playable in a browser that stores nothing. |
 | `web/taps.ts` | Taps, double taps and holds, with fingers, a mouse or the keyboard. A tap that changes the screen presses nothing on the new one. |
 | `web/keys.ts` | The digit a key stands for, and whether Shift is held with it, which Windows hides on the number pad. |
 | `web/panels.ts` | Panels over the page, a question before something that cannot be taken back, and short messages. Needs `web/dom.ts` and `web/taps.ts`. |
+| `web/parts.css` | The looks of what all these files draw: buttons, tabs, panels, messages, Settings, the list of unfinished games and the choice by number. |
 | `web/back.ts` | The Back button closes the panel on top, then leaves the puzzle, and only from the main page the game. Needs `web/panels.ts`. |
 | `web/making.ts` | Has puzzles made in a worker, and stops when nobody waits for one any more. |
 | `web/stored.ts` | Reads and writes what is stored, and backups. Says so when there is no room. |
@@ -40,8 +41,11 @@ Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 
 Killer and Sudoku Variants use all of them. Solduku counts no days in a row, has no
 backgrounds and no keys that want a hold, needs no Shift for its digits, and finds the place
-for its panels in its own way. Kakuro has its own hints, and no choice by number. Calcudoku has no backgrounds, and no
-choice by number.
+for its panels in its own way. Kakuro has its own hints, and no choice by number. Calcudoku
+has no choice by number.
+
+Solduku looks different on purpose, with round corners, soft shadows and themes of its own. Its
+stylesheet changes more of `web/parts.css` than the others do, and that is not to be levelled.
 
 ## Taking a version into a game
 
@@ -58,8 +62,9 @@ test and commit as usual. To start using another file, name it as well:
 version before it is on GitHub: `take ../dandoku-kit`.
 
 Every build starts with `node tools/kit/kit.ts check`. It needs no connection,
-and it stops the build if a kit file in the game is not as it was released, or if
-a sentence of the game makes its own grammar (see [Sentences](#sentences)).
+and it stops the build if a kit file in the game is not as it was released, if a
+sentence of the game makes its own grammar (see [Sentences](#sentences)), or if a
+stylesheet of the kit needs a colour that the game does not set (see [Looks](#looks)).
 
 ### The first time
 
@@ -111,10 +116,11 @@ The setting of the PC makes no difference, and a `<meta name="color-scheme">` is
 
 They are imported from `src/kit/`. Some need something from the game.
 
-The notice of a new version needs its stylesheet, imported before the game's own
-so that the game can change it, and the classes of its two buttons:
+The kit's two stylesheets come before the game's own, so that the game can change what they
+say. The notice of a new version needs the classes of its two buttons as well:
 
 ```ts
+import './kit/parts.css';
 import './kit/updates.css';
 import './style.css';
 import { registerServiceWorker } from './kit/updates.ts';
@@ -283,9 +289,10 @@ holdRow(settings, [['clearNeedsHold', 'Clear'], ['checkNeedsHold', 'Check']], ()
 ```
 
 A switch counts at once, in the puzzle that is open as well. While a key is being held it has
-the class `holding`, and loses it as the hold goes off, with the finger still down. So that a
-player can see that, the stylesheet gives it a colour that `:active` does not have. Digits and
-anything else that is held get the same light from `bindTap`, with `light: true`.
+the class `holding`, which `web/parts.css` makes a gold light of, and loses it as the hold goes
+off, with the finger still down. Digits and anything else that is held get the same light from
+`bindTap`, with `light: true`. A key that is pressed needs another colour in the game, or a
+player cannot see the hold go off.
 
 Keys are the game's own, apart from the digits:
 
@@ -325,8 +332,7 @@ openOverlay(
 beside it. If it comes up in the middle of play, when the next tap is already on its way to
 the board, `readFirst: 'all'` makes its buttons wait for the same 0.4 seconds.
 `dismissable: false` is for a panel that needs an answer. While `overlaysOpen()` is above 0
-the game leaves every key alone. The stylesheet has `.overlay` for the shade over the page
-and `.toast` for a message.
+the game leaves every key alone.
 
 Back needs to know how many pages the player is away from the main page, and how to leave
 one. Call the function it returns whenever another page has come up:
@@ -384,8 +390,8 @@ unfinished games is in `web/unfinished.ts`, for example.
 
 ### Parts of a page
 
-These return an element, and the game puts it on a page or into a panel of its own. They
-bring no styles: the comment at the top of each file says which class names it uses.
+These return an element, and the game puts it on a page or into a panel of its own. Their
+looks are in `web/parts.css`, and the comment at the top of each file says by which class names.
 
 The button for the theme goes on the bar. Settings can change the theme as well, so the
 game has one place where that is done:
@@ -514,6 +520,46 @@ writeAppIcons({
 An icon that is good at 512 can be unreadable at 48, which is what a task bar shows.
 `appIcon(artwork, 48)` gives that one to look at.
 
+### Looks
+
+`web/parts.css` has the looks of everything that these files draw, and of what a game builds its
+own panels from: `.btn`, `.tabs`, `.panel` with its `.panel-footer`, `.actions`, `.setting` and
+`.statrow`. A new game sets its colours and letters, and has them all. Which ones it needs is at
+the top of the file, and a build stops if one is missing.
+
+What is to be different in a game stands in its own stylesheet, in one of three places:
+
+```css
+/* In no layer: so everywhere, whatever the kit says for one place. */
+.panel {
+  border-radius: 14px;
+}
+
+/* In the kit's layer: for the plain button. Those in tabs and lists keep their own size. */
+@layer kit {
+  .btn {
+    padding: 8px;
+  }
+}
+
+/* In the layer below it: plain elements. In no layer they would win over every button of the kit. */
+@layer base {
+  button {
+    font: inherit;
+  }
+
+  button:focus-visible {
+    outline: 3px solid var(--accent);
+  }
+}
+```
+
+The board, the keys, the bar over them, the main page and the picture behind it all are the
+game's own.
+
+Cascade layers need Safari 15.4, Chrome 99 or Firefox 97. On an iPhone the scripts ask for the
+same version already, with `.at()`.
+
 ## Trying a game
 
 One script for what all the games promise about a puzzle that is left, solved, or
@@ -562,7 +608,20 @@ That is with a finger, and `SIZE=1366x650` is with the mouse, about three minute
 `PICTURES=<folder>` it keeps both pictures wherever the look differs. A few coloured points on
 their own, 8 wide at most, come from the browser and not from the game.
 
-Both scripts want the machine to themselves: with another test running, a slow page can pass
+A change to the styles needs a third as well. It lays every page and panel out with the styles
+of either build, in 25 windows from a folded phone to a large screen and in every theme, also
+while things are pressed, pointed at or switched off, and names each element that comes out
+different. At the end it names the changed rules that no page has used. A shadow that falls on
+the next button is no change to either of them: that is only in the pictures.
+
+```
+node ../dandoku-kit/tests/styles.ts <dist before> dist
+```
+
+Finding the pages takes two or three minutes and the rest about one. With `PAGES=<folder>` it
+keeps them for the next time.
+
+These scripts want the machine to themselves: with another test running, a slow page can pass
 for a fault.
 
 On GitHub, [game.yml](.github/workflows/game.yml) does the same as `play.ts` after every push to a
@@ -601,5 +660,6 @@ A kit file:
   table above says so
 - has no storage keys: the game passes them in
 - has no words for players that would not be the same in every game
+- has its looks in `web/parts.css`, if it draws anything. `npm test` finds a class without one
 - has nothing to do with making puzzles, because the puzzle behind a number must
   never change

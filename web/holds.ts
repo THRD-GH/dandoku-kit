@@ -4,8 +4,8 @@
  *
  * Whether a key wants a hold is asked at every press, so a switch counts at once, also in the
  * puzzle that is open behind Settings. A tap on a key that wants one says so. While the hold is
- * under way the key has the class `holding`, which the stylesheet makes a light of. It goes out
- * as the hold goes off, with the finger still down, so `:active` must not look the same.
+ * under way the key has the class `holding`, which parts.css makes a gold light of. It goes out
+ * as the hold goes off, with the finger still down, so in a game `:active` must not look the same.
  */
 import { toast } from './panels.ts';
 import { buttons, settingRow } from './settings.ts';

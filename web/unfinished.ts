@@ -4,11 +4,10 @@
  * that is said of them elsewhere: on the button that leads here, on the one that throws all of
  * them away, and when the oldest has to make room.
  *
- * The look is up to the game's stylesheet: `.summary` for the line above the list, which is
+ * The looks are in parts.css: `.summary` for the line above the list, which is
  * `.unfinished-picker`, and `.unfinished-row` for a row. In a row are the game, `.statrow.open`,
- * and the bin, `.rowx`. The game has its name and then three times `.when`: `.what` it is, how
- * long ago it was left in `.since`, and the time. All four go beside each other where there is
- * room. On a phone `.what` belongs underneath: `grid-area: 2 / 1 / auto / -1`.
+ * and the bin, `.rowx`. The game has its name and then three times `.when`: `.what` it is, which
+ * goes underneath, how long ago it was left in `.since`, and the time.
  */
 import { el, formatDate, formatTime, timeAgo } from './dom.ts';
 import { binIcon } from './icons.ts';

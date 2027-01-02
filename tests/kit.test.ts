@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { byHand, check, take } from '../build/kit.ts';
+import { byHand, check, notSet, take } from '../build/kit.ts';
 
 const KIT = fileURLToPath(new URL('..', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'dandoku-kit-test-'));
@@ -136,6 +136,25 @@ test('a sentence that makes its own grammar is found, in a game that uses the wo
   const stopped = run(path, 'check');
   assert.equal(stopped.status, 1);
   assert.match(stopped.stderr, /src\/ui\/play\.ts:4 {2}\$\{saves\.length\} unfinished games$/m);
+});
+
+test('a colour that a stylesheet of the kit needs, and that the game does not set, is found', () => {
+  const path = game();
+  assert.deepEqual(notSet(path), [], 'a game with no stylesheet of the kit');
+  take(KIT, path, 'v1', 'abc', ['web/parts.css']);
+  assert.deepEqual(notSet(path), [], 'one that holds it and does not use it');
+  writeFileSync(join(path, 'src/main.ts'), "import './kit/parts.css';\npicture.accept = 'image/*';\nroot.style.setProperty('--text', ink);\n/* The end. */\n");
+  writeFileSync(join(path, 'src/style.css'), ':root { --panel-2: #fff; /* --line: #999; */ }\n.page { background: var(--bg, red); color: var(--dim); }\n');
+  const missing = notSet(path);
+  for (const name of ['--bg', '--dim', '--line', '--panel', '--font-mono']) assert.ok(missing.includes(name), name);
+  for (const name of ['--panel-2', '--text', '--radius']) assert.ok(!missing.includes(name), `${name} is set, or not needed`);
+  const stopped = run(path, 'check');
+  assert.equal(stopped.status, 1);
+  assert.match(stopped.stderr, /^ {2}--font-mono$/m);
+
+  writeFileSync(join(path, 'src/style.css'), `:root {\n${['--panel-2', ...missing].map((name) => `  ${name}: red;`).join('\n')}\n}\n`);
+  assert.deepEqual(notSet(path), []);
+  assert.equal(run(path, 'check').status, 0);
 });
 
 test('run by itself, the check passes or stops the build', () => {

@@ -1,0 +1,648 @@
+/*
+ * How the parts look that the kit draws: buttons, tabs, panels and messages, Settings, the list
+ * of unfinished games and the choice by number. Import it before the game's own stylesheet.
+ *
+ * The colours and the letters are the game's: --bg, --panel, --panel-2, --line, --line-strong,
+ * --text, --dim, --accent, --accent-dim, --shadow, --sel, --error, --coral, --primary-bg,
+ * --primary-text, --font-ui and --font-mono. --radius is 2px where a game does not say.
+ *
+ * All of it is in the cascade layer `kit`, and a game says in its own stylesheet what is to be
+ * different there. Where it says so decides what it wins over:
+ *
+ * 1. In no layer, like the rest of its stylesheet: over everything here, however short the
+ *    selector. For a part that is to be so wherever it is used.
+ *
+ *      .panel { border-radius: 14px; }
+ *
+ * 2. In this layer: as if it stood at the end of this file. For .btn, .overlay, .panel and
+ *    .statrow, which differ by where they are: the smaller buttons of .tabs, the clear .overlay
+ *    of a hint, a row while a finger is on it. Those keep what is said of them here.
+ *
+ *      @layer kit { .btn { padding: 8px; } }
+ *
+ * 3. In the layer `base`, which is weaker than this one: for plain elements, and for the ring
+ *    around whatever has the keyboard. In no layer, such a rule would take the look from every part.
+ *
+ *      @layer base { button { font: inherit; } }
+ */
+@layer base, kit;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  /* Also what a class has given a `display` of its own. */
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer kit {
+  /* ---------- buttons ---------- */
+
+  .btn {
+    /* It lies on the hard shadow of a board or a panel above it, and not under it. */
+    position: relative;
+    padding: 11px 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius, 2px);
+    background: var(--panel-2);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  .btn:active {
+    background: var(--accent-dim);
+  }
+
+  .btn[disabled] {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* The one main action of a page or a panel. Solid ink, and cream at night. */
+  .btn.primary {
+    border-color: var(--primary-bg);
+    background: var(--primary-bg);
+    color: var(--primary-text);
+  }
+
+  .btn.primary:active {
+    background: var(--primary-bg);
+    opacity: 0.85;
+  }
+
+  /* A drawing and no words. */
+  .btn.icon {
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+
+  .btn.icon svg {
+    display: block;
+  }
+
+  /* Thin grey lines are the first thing to disappear. */
+  :root[data-theme='contrast'] .btn {
+    border-width: 2px;
+  }
+
+  @media (max-width: 380px) {
+    .btn {
+      font-size: 13.5px;
+    }
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .btn.wide {
+    grid-column: span 3;
+  }
+
+  /* On the bar at the top of a page. */
+  .icon-button {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius, 2px);
+    background: var(--panel-2);
+    color: var(--text);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .icon-button svg {
+    display: block;
+    width: 19px;
+    height: 19px;
+  }
+
+  /* The light of a key while its hold is under way (taps.ts). It lies over the colour of the key,
+     and has to be seen on every one of them, whatever else is said about it: also on one that is
+     faded, and with words in a colour that would be too pale on the gold. It goes out as the hold
+     goes off, with the finger still down, so a key that is only pressed must not look the same. */
+  .holding {
+    background-image: linear-gradient(var(--sel), var(--sel)) !important;
+    color: var(--text) !important;
+    opacity: 1 !important;
+  }
+
+  /* ---------- a choice of a few ---------- */
+
+  .tabs {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+
+  .tabs button {
+    flex: 1 1 auto;
+    padding: 8px 2px;
+    font-size: 14px;
+  }
+
+  .tabs button.on {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+
+  /* ---------- panels ---------- */
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 0.72);
+  }
+
+  .panel {
+    width: 100%;
+    max-width: 480px;
+    max-height: 86vh;
+    overflow: auto;
+    /* As high as the bar at the foot, or Tab would stop at a row behind it. */
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    padding: 14px;
+    border: 2px solid var(--line-strong);
+    border-radius: var(--radius, 2px);
+    background: var(--panel);
+    box-shadow: 8px 8px 0 var(--shadow);
+  }
+
+  /* It takes the keyboard when it opens. That is no button to be shown as chosen. */
+  .panel:focus {
+    outline: none;
+  }
+
+  .panel h2 {
+    margin: 0 0 10px;
+    color: var(--text);
+    font-size: 21px;
+    letter-spacing: -0.03em;
+  }
+
+  .panel h3 {
+    margin: 14px 0 6px;
+    color: var(--accent);
+    font-size: 14px;
+  }
+
+  .panel p,
+  .panel li {
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  /* Stays where it is while the panel scrolls, so that the way out can always be seen. */
+  .panel-footer {
+    position: sticky;
+    bottom: -14px;
+    display: grid;
+    gap: 6px;
+    margin: 10px -14px -14px;
+    padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  .panel-footer.two {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .panel-footer.three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  /* ---------- panels that are read against the board ---------- */
+
+  /* The board stays as bright as it was. The sheet behind the panel still takes the taps. */
+  .overlay.undimmed {
+    background: transparent;
+  }
+
+  /* At the bottom, but never right at the edge. The page goes under the bars of the phone, which
+     keeps the last strip of the screen for its own gestures: a button there can have a tap taken
+     away before the page sees it. Where the phone does not say how high that strip is, 20px. */
+  .overlay.bottom-sheet {
+    align-items: end;
+    padding: 8px 16px max(20px, calc(8px + env(safe-area-inset-bottom, 0px)));
+  }
+
+  /* A hint. Its place, width and height come from keep-clear.ts, which holds it off the cells it
+     names. The padding is how near to the edge of the window it may go. */
+  .overlay.hint-sheet {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 16px max(20px, calc(8px + env(safe-area-inset-bottom, 0px)));
+    background: transparent;
+  }
+
+  .overlay.hint-sheet .panel {
+    position: absolute;
+    max-width: none;
+  }
+
+  /* The edge at the foot is kept by the sheet already. */
+  .hint .panel-footer {
+    padding-bottom: 14px;
+  }
+
+  /* A small phone, upright or on its side: the same words in a lower box. */
+  @media (max-width: 380px), (orientation: landscape) and (max-height: 560px) {
+    .overlay.hint-sheet {
+      padding-inline: 8px;
+    }
+
+    .panel.hint {
+      padding: 10px;
+    }
+
+    .panel.hint h2 {
+      margin-bottom: 6px;
+      font-size: 18px;
+    }
+
+    .hint .panel-footer {
+      bottom: -10px;
+      margin: 8px -10px -10px;
+      padding: 8px 10px 10px;
+    }
+  }
+
+  /* ---------- messages ---------- */
+
+  .toast {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    z-index: 70;
+    /* As wide as the window allows. From the middle on there is only half of it. */
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 9px 16px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius, 2px);
+    background: var(--panel);
+    box-shadow: 4px 4px 0 var(--shadow);
+    color: var(--text);
+    font-size: 13px;
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
+
+  /* ---------- Settings ---------- */
+
+  /* The sections at the top. They lead somewhere, and the rows below only set a value. */
+  .section-tabs .tabs {
+    margin-bottom: 10px;
+  }
+
+  .section-tabs .tabs .btn {
+    padding: 8px 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* A row with a switch is a button from end to end. */
+  .setting {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 2px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .setting:last-child {
+    border-bottom: none;
+  }
+
+  .setting .label {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .setting .label small {
+    display: block;
+    margin-top: 1px;
+    color: var(--dim);
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  /* One with buttons has them below its name, and is no button itself. */
+  .setting.stacked {
+    display: block;
+    cursor: default;
+  }
+
+  .setting.stacked .tabs {
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .setting.stacked .tabs .btn {
+    flex: 1 1 0;
+    padding: 7px 4px;
+    font-size: 13px;
+  }
+
+  /* Marked by its fill, its border and its weight. The accent is too faint to read on its own
+     paler shade. */
+  .setting.stacked .tabs .btn.on {
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  /* A square track framed in ink, with a square knob. Inked in when it is on. */
+  .switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 24px;
+    border: 2px solid var(--line-strong);
+    border-radius: 2px;
+    background: var(--panel);
+    transition: background 0.15s;
+  }
+
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 1px;
+    background: var(--line-strong);
+    transition: transform 0.15s, background 0.15s;
+  }
+
+  .switch.on {
+    background: var(--line-strong);
+  }
+
+  .switch.on::after {
+    background: var(--panel);
+    transform: translateX(20px);
+  }
+
+  /* The backgrounds, as small pictures, and how far they are dimmed. */
+  .bg-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .bg-thumb {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    padding: 0;
+    border: 2px solid var(--line);
+    border-radius: var(--radius, 2px);
+    background: var(--bg) center / cover no-repeat;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .bg-thumb span {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 2px 4px;
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+    text-align: center;
+  }
+
+  .bg-thumb.on {
+    border-color: var(--coral);
+    box-shadow: 3px 3px 0 var(--coral);
+  }
+
+  .bg-dim {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    color: var(--dim);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .bg-dim input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 22px;
+    accent-color: var(--coral);
+  }
+
+  .bg-dim output {
+    min-width: 3.2em;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  /* ---------- lists of games ---------- */
+
+  /* What is said above a list, or below a title. */
+  .summary {
+    margin: 0 0 8px;
+    color: var(--dim);
+    font-size: 12.5px;
+  }
+
+  .statrow {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: var(--radius, 2px);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .statrow .when {
+    color: var(--dim);
+    font-size: 11.5px;
+  }
+
+  /* How long ago it was played: what such a list is read by. */
+  .statrow .since {
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  .statrow.open {
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+  }
+
+  .statrow.open:active {
+    background: var(--accent-dim);
+  }
+
+  /* Unfinished games: the row goes on with one, and the bin throws it away. In a panel the list
+     scrolls, and the title and the button below it stay. */
+  .panel .unfinished-picker {
+    max-height: min(52dvh, 420px);
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .unfinished-row {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 5px;
+  }
+
+  /* Its name, how long ago and its time on the first line, and its belt and size on the second.
+     No part of a row is ever broken. */
+  .unfinished-row .statrow.open {
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 1px 8px;
+    min-width: 0;
+    padding-block: 5px;
+    line-height: 1.3;
+  }
+
+  .unfinished-row .statrow.open > span {
+    white-space: nowrap;
+  }
+
+  .unfinished-row .what {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  /* Red, because it throws a game away, and is a thumb's width from the row that opens one. */
+  .rowx {
+    display: grid;
+    flex: 0 0 38px;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: var(--radius, 2px);
+    background: var(--panel-2);
+    color: var(--error);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .rowx svg {
+    display: block;
+  }
+
+  .rowx:active {
+    background: var(--error);
+    color: #fff;
+  }
+
+  /* ---------- the choice by number ---------- */
+
+  /* Straight to a number. */
+  .picker-jump {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    color: var(--dim);
+    font-size: 12px;
+  }
+
+  .picker-jump input {
+    flex: 0 0 74px;
+    width: 74px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius, 2px);
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 15px;
+    text-align: center;
+  }
+
+  .picker-jump .btn {
+    flex: 0 0 auto;
+    padding: 7px 14px;
+  }
+
+  /* Or by a range of them. One with nothing left cannot be pressed. */
+  .picker-ranges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .picker-ranges .btn {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .picker-ranges .btn.on {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+
+  .picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+    gap: 5px;
+    max-height: 46vh;
+    overflow-y: auto;
+  }
+
+  .picker .btn {
+    padding: 9px 2px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+}

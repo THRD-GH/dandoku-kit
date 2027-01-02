@@ -3,6 +3,35 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v14
+
+The looks of what the kit draws are in one place as well, the new `web/parts.css`: buttons, tabs,
+panels, messages, Settings, the list of unfinished games and the choice by number. Every game had
+a copy of them in its own stylesheet, and a new one had to write them before it could show a
+panel.
+
+It comes before the game's own stylesheet, and that one wins. The README has the three places
+where a game can say what is to be different, under "Looks".
+
+- A long message uses the width of the window. In three games it had half of it at most.
+- The light of a hold is the same everywhere: gold over the key's own colour, with its letters in
+  the colour of the text. In Variants, Undo and Redo had no light.
+- A panel that takes the keyboard has no ring around it, only its buttons do. In Variants the
+  browser drew one.
+- Every build: it stops if a stylesheet of the kit needs a colour or a font that the game sets
+  nowhere. The browser says nothing about that, and the line or the button has no colour.
+
+`tests/styles.ts` is new: it holds the styles of two builds of a game against each other, for a
+change that nobody should see. `tests/compare.ts` has the pictures, and both are needed.
+
+`tests/play.ts`: on a busy computer the case `slides` could take the light of a hold for an
+answer, or a press for a hold.
+
+What a game has to do: take `web/parts.css`, import it before `./kit/updates.css`, and take out of
+its own stylesheet what is said there. What is different stays, in the place that fits. Rules for
+plain elements such as `button {}`, `p {}` and `button:focus-visible {}` go into `@layer base`, or
+they win over the kit's.
+
 ## v13
 
 Keys that a player can set to want a hold, so that a stray tap does nothing, are made in one

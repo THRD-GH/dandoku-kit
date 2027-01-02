@@ -13,15 +13,16 @@ import { sleep, startBrowser, startHost, until } from './browser.ts';
 
 const WEB = new URL('../web/', import.meta.url);
 const FILES = ['words', 'dom', 'taps', 'panels', 'back', 'stored', 'updates', 'icons', 'theme', 'settings', 'holds', 'unfinished', 'number-picker'];
-const PAGE = `<!doctype html>
-<title>The kit</title>
-<meta name="viewport" content="width=device-width">
-<style>
+/** Buttons and panels where the test puts them, and the least that they need to be seen. */
+const PLACES = `
   html, body { margin: 0; overscroll-behavior: none; user-select: none; }
   button, input { position: absolute; box-sizing: border-box; width: 80px; height: 60px; touch-action: manipulation; }
   .overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.3); }
-  .panel { position: absolute; left: 20px; top: 200px; width: 320px; height: 300px; background: white; }
-</style>
+  .panel { position: absolute; left: 20px; top: 200px; width: 320px; height: 300px; background: white; }`;
+const html = (style: string): string => `<!doctype html>
+<title>The kit</title>
+<meta name="viewport" content="width=device-width">
+<style>${style}</style>
 <div id="app"></div>
 <script type="module">
   window.log = [];
@@ -40,9 +41,9 @@ type Where = Spot | string;
 /** A hurried finger slides a little as it lifts, down, up or to a side. */
 export const WAYS = [[0, 20], [0, -20], [20, 0], [-20, 0]] as const;
 
-export async function smallPage() {
+export async function smallPage(style = PLACES) {
   const folder = mkdtempSync(join(tmpdir(), 'dandoku-kit-page-'));
-  writeFileSync(join(folder, 'index.html'), PAGE);
+  writeFileSync(join(folder, 'index.html'), html(style));
   for (const name of readdirSync(WEB)) {
     if (!FILES.includes(name.replace(/\.ts$/, ''))) continue;
     const code = stripTypeScriptTypes(readFileSync(new URL(name, WEB), 'utf8')).replaceAll(/from '(\.\/[\w-]+)\.ts'/g, "from '$1.js'");

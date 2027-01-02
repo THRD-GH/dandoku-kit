@@ -5,8 +5,8 @@
  * tap that opened it presses nothing in it, and a tap that closes it nothing behind it.
  * The game only has to keep its own keys to itself while `overlaysOpen()` is above 0.
  *
- * What it looks like is up to the game's stylesheet: `.overlay` is the shade over the
- * page, `.toast` the message. The panel is whatever the game builds.
+ * The looks are in parts.css: `.overlay` is the shade over the page, `.toast` the message.
+ * The panel is whatever the game builds, as a rule a `.panel`.
  */
 import { el } from './dom.ts';
 import { dropPresses, screenChanged } from './taps.ts';

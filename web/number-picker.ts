@@ -2,7 +2,7 @@
  * Choosing a puzzle by its number: a box to type one in, and under it the numbers that are
  * still to be played, a hundred at a time.
  *
- * The look is up to the game's stylesheet: `.picker-jump` for the box and its button,
+ * The looks are in parts.css: `.picker-jump` for the box and its button,
  * `.picker-ranges` for the hundreds, with `.on` for the one that is shown, `.summary` for the
  * line about them, and `.picker` for the numbers. All the buttons are `.btn`.
  */

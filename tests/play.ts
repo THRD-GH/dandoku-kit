@@ -56,12 +56,15 @@ const settings = async (a: Copy): Promise<void> => {
   await sleep(300);
 };
 type Spot = Awaited<ReturnType<Copy['spot']>>;
-/** One finger, that far away by the time it lifts. */
-const flick = async (a: Copy, { x, y }: Spot, [dx, dy]: number[], before?: () => Promise<void>): Promise<void> => {
+/** One finger, that far away by the time it lifts. For how many milliseconds it was down, at most. */
+const flick = async (a: Copy, { x, y }: Spot, [dx, dy]: number[], before?: () => Promise<void>): Promise<number> => {
+  const landed = Date.now();
   for (const part of [0, 0.3, 0.6, 1]) await a.finger(0, { x: x + part * dx, y: y + part * dy });
   await before?.();
   await a.finger(0, null);
+  const down = Date.now() - landed;
   await sleep(150);
+  return down;
 };
 /** Little more than a millimetre is enough for the browser to take it for a scroll. This is three. */
 const SLIDES = [[0, 20], [0, -20], [20, 0], [-20, 0]];
@@ -553,23 +556,34 @@ const cases: Record<string, () => Promise<void>> = {
       await a.tab.read(`(() => {
         const alone = new Map();
         window.waiting = true;
+        // The light under a finger goes out whether its press has counted or not.
+        const unlit = (names) => (names ?? '').split(' ').filter((name) => name && name !== 'holding').join(' ');
         new MutationObserver((all) => {
-          for (const { target, type, attributeName } of all) {
+          for (const { target, type, attributeName, oldValue } of all) {
+            if (attributeName === 'class' && unlit(oldValue) === unlit(target.getAttribute('class'))) continue;
             const known = alone.get(target) ?? new Set();
             alone.set(target, known);
             if (window.waiting) known.add(type + attributeName);
             else if (!known.has(type + attributeName)) window.changes += 1;
           }
-        }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
+        }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true });
       })()`);
       await sleep(1200);
       await a.tab.read('void (window.waiting = false)');
     };
-    /** What changes as a finger lifts, this far from where it came down. */
+    /** Nothing over the board, so that the next button can be pressed. */
+    const ready = async (): Promise<void> => {
+      await a.clear();
+      if (!(await a.tab.read(`${ON_BOARD} && !document.querySelector('.paused')`))) await fresh();
+    };
+    /** What changes as a finger lifts, this far from where it came down. On a busy computer that may take so long that it was a hold, and then it is done again. */
     const strike = async (at: Spot, way: number[]): Promise<number> => {
-      await flick(a, at, way, () => a.tab.read('void (window.changes = 0)'));
-      await sleep(150);
-      return a.tab.read('window.changes');
+      for (let tries = 1; ; tries++) {
+        const down = await flick(a, at, way, () => a.tab.read('void (window.changes = 0)'));
+        await sleep(150);
+        if (down < 400 || tries === 4) return a.tab.read('window.changes');
+        await ready();
+      }
     };
     const single = `[...document.querySelectorAll('.play button')].filter((b) => b.offsetParent && !b.disabled && !b.closest('.board, .numpad, .keypad, .hand-row, .free-row'))`;
     const named = `((b) => (b.getAttribute('aria-label') || b.textContent).trim())`;
@@ -595,8 +609,7 @@ const cases: Record<string, () => Promise<void>> = {
         await sleep(150);
         if ((await a.tab.read(`${PANELS}.length`)) >= panels) stuck.push(name);
       }
-      await a.clear();
-      if (!(await a.tab.read(`${ON_BOARD} && !document.querySelector('.paused')`))) await fresh();
+      await ready();
     }
     say(names.length > 0 && lost.length === 0, `${names.length} buttons in a puzzle, pressed with a finger that slides 20 px as it lifts: ${lost.length > 0 ? `NO ANSWER from ${lost.join(', ')}` : 'all answered'}`);
     say(opened.length > 0 && stuck.length === 0, `${opened.length} of them opened a panel, closed in the same way: ${stuck.length > 0 ? `NOT the one from ${stuck.join(', ')}` : 'all closed'}`);

@@ -10,7 +10,8 @@
  * Run it in the game's own folder. kit.lock.json names the version and lists
  * every kit file the game holds, each with a hash. The check compares them and
  * needs no network, so a kit file edited inside a game stops that game's build.
- * So does a sentence that makes its own grammar where web/words.ts is in use.
+ * So does a sentence that makes its own grammar where web/words.ts is in use, and a
+ * colour or a font that a stylesheet of the kit needs and the game does not set.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -102,6 +103,30 @@ export function byHand(game: string): string[] {
 }
 
 /**
+ * The variables that the kit's stylesheets in this game use, and that nothing in the game sets.
+ * The browser says nothing about one that is missing: the line has no border, and the button no
+ * colour. One with a value to fall back on, var(--radius, 2px), is not needed.
+ */
+export function notSet(game: string): string[] {
+  if (!existsSync(join(game, 'src'))) return [];
+  const read = (place: string): string => {
+    const all = text(join(game, place));
+    // Without its comments, if it is a stylesheet. 'image/*' in a script begins none.
+    return place.endsWith('.css') ? all.replace(/\/\*[\s\S]*?\*\//g, '') : all;
+  };
+  const places = ['index.html', ...(readdirSync(join(game, 'src'), { recursive: true }) as string[]).map((entry) => `src/${entry.split(sep).join('/')}`)]
+    .filter((place) => /\.(?:css|ts|html)$/.test(place) && existsSync(join(game, place)));
+  const ofKit = (place: string): boolean => place.startsWith(`${HOME.web}/`);
+  const own = places.filter((place) => !ofKit(place)).map(read).join('\n');
+  // Only those in use: a game can hold one that it does not import yet.
+  const sheets = places.filter((place) => ofKit(place) && place.endsWith('.css') && own.includes(place.slice('src/'.length)));
+  const needed = new Set(sheets.flatMap((place) => [...read(place).matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name)));
+  const all = own + places.filter(ofKit).map(read).join('\n');
+  // As --name: in a stylesheet or a style, or '--name', with a value that a script gives it.
+  return [...needed].filter((name) => !new RegExp(String.raw`${name}(?:['"]?\s*:|['"]\s*,)`).test(all)).sort();
+}
+
+/**
  * Copy the files this game uses, and any others named, from a checkout of the
  * kit. Returns the ones that are new or different.
  */
@@ -177,6 +202,10 @@ function main([command, version = '', ...others]: string[]): void {
         `These sentences make their own grammar:\n  ${sentences.join('\n  ')}\n` +
           `${HOME.web}/words.ts does it for all games: many(3, 'game'), word(3, 'is', 'are'), list(names), aNumber(8).`,
       );
+    }
+    const missing = notSet('.');
+    if (missing.length > 0) {
+      throw new Error(`The stylesheets in ${HOME.web} need these, and the game sets them nowhere:\n  ${missing.join('\n  ')}`);
     }
     console.log(`kit ${readLock('.').version}: as released`);
   } else {
