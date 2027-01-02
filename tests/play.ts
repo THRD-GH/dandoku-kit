@@ -196,10 +196,10 @@ const cases: Record<string, () => Promise<void>> = {
       const box = at(${WIN_BOX});
       const apart = (one, other) => one.right <= other.left + 1 || other.right <= one.left + 1;
       const under = box.top >= board.bottom - 1 || box.bottom <= board.top + 1;
-      return { beside: apart(board, keys), covers: !apart(board, box) && !under, off: dojo ? Math.round(Math.abs(dojo.left + dojo.right - box.left - box.right) / 2) : 0 };
+      return { beside: apart(board, keys), covers: !apart(board, box) && !under, off: dojo ? Math.round(Math.abs(dojo.left + dojo.right - box.left - box.right) / 2) : null };
     })()`);
     const amiss = [beside && covers && 'COVERS THE BOARD although the keys stand beside it', off > 2 && `its dojo HANGS IN THE AIR, ${off} px from the middle`].filter(Boolean);
-    say(amiss.length === 0, `the win box: ${amiss.join(', ') || (covers ? 'at the foot of the window, over some of the board' : 'the whole board is in sight')}`);
+    say(amiss.length === 0, `the win box: ${amiss.join(', ') || `${covers ? 'at the foot of the window, over some of the board' : 'the whole board is in sight'}, ${off === null ? 'no dojo' : 'the dojo on top of it'}`}`);
     await a.key('Escape', 'Escape', 27);
     await until('the win box closes', 3000, () => a.tab.read(`!${WIN_BOX}`));
     const was = await a.look();
