@@ -1,4 +1,4 @@
-/** The parts a game's pages are put together from: icons, the theme button, Settings, the unfinished games and the choice by number. */
+/** The parts a game's pages are put together from: icons, the theme button, Settings, the unfinished games, the choice by number and Rewind. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sleep } from './browser.ts';
@@ -11,7 +11,8 @@ declare const kit: typeof import('../web/dom.ts') &
   typeof import('../web/theme.ts') &
   typeof import('../web/settings.ts') &
   typeof import('../web/unfinished.ts') &
-  typeof import('../web/number-picker.ts');
+  typeof import('../web/number-picker.ts') &
+  typeof import('../web/rewind.ts');
 declare const log: string[];
 
 const page = await smallPage();
@@ -446,4 +447,32 @@ test('a puzzle by its number, from the list or typed in', async () => {
   assert.deepEqual(await texts('.summary'), ['Every deal here has been played.']);
   await type('2');
   assert.deepEqual(await page.log(1), ['plays 2']);
+});
+
+test('Rewind asks first, and says how far it went', async () => {
+  const question = (moves: string) => `Rewind takes the board back ${moves}, to the last position where everything was still right. Redo puts it all back if you change your mind.`;
+  await open(() => kit.offerRewind('3 wrong entries', 1, () => void log.push('back')));
+  assert.deepEqual(await texts('.panel h2, .panel p, .panel button'), ['3 wrong entries', question('1 move'), 'Leave it', 'Rewind']);
+  await tap('Leave it');
+  assert.deepEqual([await texts('.panel'), await page.log()], [[], []]);
+  await page.run(() => kit.offerRewind('Rewind', 4, () => void log.push('back')));
+  await sleep(A_WHILE);
+  assert.deepEqual(await texts('.panel p'), [question('4 moves')]);
+  await tap('Rewind');
+  assert.deepEqual([await texts('.panel'), await page.log(), await texts('.toast')], [[], ['back'], ['Wound back 4 moves']]);
+  await page.run(() => kit.offerRewind('1 wrong entry', 0, () => void log.push('back')));
+  assert.deepEqual([await texts('.panel'), await texts('.toast')], [[], ['1 wrong entry: no history to wind back']]);
+});
+
+test('Rewind keeps off the cells that Check has marked, if it is told where they are', async () => {
+  await open(() => {
+    const box = (top: number, height: number) => kit.el('div', { style: `position: absolute; left: 0; top: ${top}px; width: 300px; height: ${height}px` });
+    const [board, buttons, wrong] = [box(0, 300), box(320, 200), box(250, 40)];
+    document.querySelector('#app')!.append(board, buttons, wrong);
+    document.querySelector('style')!.textContent += '.panel { position: absolute; box-sizing: border-box; margin: 0; }';
+    kit.offerRewind('1 wrong entry', 2, () => {}, { board, buttons, spots: [wrong], widest: 300 });
+  });
+  const { sheet, top } = await page.run(() => ({ sheet: document.querySelector('.overlay')!.className, top: document.querySelector('.panel')!.getBoundingClientRect().top }));
+  assert.match(sheet, /hint-sheet/);
+  assert.ok(top >= 290, `the panel begins at ${top}, and the cell ends at 290`);
 });

@@ -14,7 +14,7 @@
  *   untouched   both pages keep to the window, and a puzzle opened and left without an entry is not kept
  *   readable    no word on a button is cut off, on any page, and the board keeps its colours in Windows' contrast mode
  *   keys        Shift and a digit enters it, from the number pad as well
- *   closed      a page that is closed still puts its time down
+ *   closed      a page that is closed still puts its time down, and when the game is opened again, undo goes back to the start
  *   finished    the win box stands beside the board if the keys do, and the finished board can be looked at again until another puzzle is started
  *   twice       played in a second tab: the first takes it in and overwrites nothing
  *   solved      solved in a second tab: no other tab offers it, brings it back or loses the result
@@ -170,6 +170,7 @@ const cases: Record<string, () => Promise<void>> = {
     await a.go();
     await a.start();
     await a.enter();
+    await a.enter();
     const b = await open(device);
     const time = (): Promise<number> => b.tab.read(`${KEPT}[0].elapsedMs`);
     await a.comeBack();
@@ -182,6 +183,18 @@ const cases: Record<string, () => Promise<void>> = {
     const seconds = await more();
     // The clock may tick once a second, so the last one can be missing.
     say(seconds > 2.5 && seconds < 8, `closed 4 s after the last entry: ${seconds.toFixed(1)} s more on the stored clock`);
+
+    await a.go();
+    await a.resume();
+    const entries = [await a.entries()];
+    const undo = `${BUTTONS}.find((it) => /^undo/i.test(it.getAttribute('aria-label') ?? it.textContent.trim()) && !it.disabled)`;
+    for (let i = 0; i < 2 && (await a.tab.read(`Boolean(${undo})`)); i++) {
+      await a.tap(undo);
+      // Longer than two quick taps.
+      await sleep(600);
+      entries.push(await a.entries());
+    }
+    say(entries.join() === '2,1,0', `opened again, and Undo pressed twice: ${entries.join(', ')} entries on the board (should be 2, 1, 0)`);
   },
 
   async finished() {

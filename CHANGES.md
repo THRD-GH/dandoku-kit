@@ -3,6 +3,25 @@
 Newest first. A numbered heading is a version: once the tests have passed on
 `main`, GitHub gives it a tag and games can take it.
 
+## v16
+
+Undo goes back to the start of a game, after a break and after a new version as well. Killer,
+Variants and Solduku store their steps with the game. Calcudoku and Kakuro forgot them with the
+page, and kept 500 at most.
+
+- `web/steps.ts` is new: undo and redo for a board of digits and pencil marks. Whatever a press
+  does to the board is one step, and only the cells it changed are kept. They are stored as Killer
+  and Variants store theirs, each of them with code of its own so far. It also counts the steps
+  back to before a mistake.
+- `web/rewind.ts` is new: the question before "Rewind to before a mistake". Killer and Variants ask
+  the same. This one also says how many moves it goes back, and can keep off the wrong cells.
+
+`tests/play.ts`: the case `closed` opens the game again, and Undo has to take everything back. It
+fails in a game that does not store its steps.
+
+What a game has to do: nothing. One that takes `web/steps.ts` puts `stored` into its saved games,
+and lets a game without any steps in it be opened as before.
+
 ## v15
 
 The dojo of the fireworks stands in the middle of the panel it is given, and is never wider than

@@ -34,15 +34,17 @@ game until that game takes a newer one.
 | `web/holds.ts` | Keys that a player can set to want a hold, their letters on the keyboard, and the row for them in Settings. Needs `web/panels.ts`, `web/settings.ts` and `web/taps.ts`. |
 | `web/unfinished.ts` | The list of unfinished games, and all that is said of them elsewhere. Needs `web/dom.ts`, `web/icons.ts`, `web/panels.ts` and `web/words.ts`. |
 | `web/number-picker.ts` | A puzzle chosen by its number. Needs `web/dom.ts` and `web/panels.ts`. |
+| `web/steps.ts` | Undo and redo, and what of them is stored, so that undo goes back to the start of a game after a break as well. |
+| `web/rewind.ts` | The question before "Rewind to before a mistake". Needs `web/dom.ts`, `web/keep-clear.ts`, `web/panels.ts` and `web/words.ts`. |
 | `build/app-icons.ts` | Draws the icons for the home screen and the task bar. |
 
 Files in `build/` go into a game's `tools/kit/`, and files in `web/` into its
 `src/kit/`. A game takes the ones it uses.
 
-Killer and Sudoku Variants use all of them. Solduku counts no days in a row, has no
-backgrounds and no keys that want a hold, needs no Shift for its digits, and finds the place
-for its panels in its own way. Kakuro has its own hints, and no choice by number. Calcudoku
-has no choice by number.
+Killer and Sudoku Variants use all but the last two in `web/`: they do the same in code of their
+own, and store the same. Solduku counts no days in a row, has no backgrounds and no keys that want
+a hold, needs no Shift for its digits, and finds the place for its panels in its own way. Its steps
+are cards. Kakuro has its own hints, and no choice by number. Calcudoku has no choice by number.
 
 Solduku looks different on purpose, with round corners, soft shadows and themes of its own. Its
 stylesheet changes more of `web/parts.css` than the others do, and that is not to be levelled.
@@ -365,6 +367,48 @@ Call what they return if the panel is closed before that:
 ```ts
 const stopFireworks = fireworks({ above: panel });
 ```
+
+### Undo
+
+A game gives its board to `Steps`, which can be the game itself if it has `values` and `marks`.
+Whatever a press does to the board is one step, and one that changes nothing is none:
+
+```ts
+import { Steps } from '../kit/steps.ts';
+
+this.steps = new Steps(this, 9, saved);   // digits up to 9; saved.past and saved.future, if there are any
+
+tapDigit(cell: number, digit: number): void {
+  this.steps.take(() => {
+    this.values[cell] = digit;
+    this.marks[cell] = 0;
+  });
+}
+
+undo(): boolean {
+  const cells = this.steps.undo();        // the cells that are different now, or null
+  cells?.forEach((cell) => this.flagged.delete(cell));
+  return cells !== null;
+}
+```
+
+`steps.stored` goes into the saved game with the board. Without it undo ends at the last break.
+A board that is empty again is still a game, as long as there is something to redo. For a restart
+take new `Steps`: undo does not go back behind it.
+
+When Check has found something wrong, the game offers the way back to before the mistake, and so
+does the menu of a puzzle:
+
+```ts
+import { offerRewind } from '../kit/rewind.ts';
+
+offerRewind(many(wrong, 'wrong entry', 'wrong entries'), this.steps.sinceWrong(solution), () => {
+  // as many times undo, then draw the board and store it
+});
+```
+
+After Check the wrong cells are marked, and a panel in the middle of the window may hide them. Say
+where they are in a fourth argument, the one that `keepClear` takes, and it opens like a hint.
 
 ### Sentences
 
