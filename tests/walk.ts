@@ -138,16 +138,29 @@ async function play(): Promise<Record<string, string>> {
   return copy.tab.read(`Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('${prefix}:')).map((k) => [k, localStorage[k]]))`);
 }
 
-/**
- * The same with a second game unfinished. Where each game has a key of its own in storage, the main
- * page then asks which to go on with. The others have their list on a page that is there anyway.
- */
+interface Saved {
+  id: { number: number };
+  puzzle?: { number?: number };
+  savedAt?: number;
+}
+
+/** The same with a second game unfinished: the main page then asks which to go on with. */
 function withAnother(stored: Record<string, string>): Record<string, string> | null {
-  const key = Object.keys(stored).find((it) => it.startsWith(`${prefix}:v1:save:`));
-  if (!key) return null;
-  const one = JSON.parse(stored[key]) as { id: { number: number }; savedAt?: number };
-  const number = one.id.number + 1;
-  return { ...stored, [key.replace(/\d+$/, String(number))]: JSON.stringify({ ...one, id: { ...one.id, number }, savedAt: (one.savedAt ?? 0) - 3_600_000 }) };
+  /** The next number, an hour older. */
+  const another = ([key, one]: [string, Saved]): [string, Saved] => {
+    const number = one.id.number + 1;
+    const puzzle = one.puzzle?.number ? { ...one.puzzle, number } : one.puzzle;
+    return [key.replace(/\d+$/, String(number)), { ...one, id: { ...one.id, number }, puzzle, savedAt: (one.savedAt ?? 0) - 3_600_000 }];
+  };
+  const own = Object.keys(stored).find((it) => it.startsWith(`${prefix}:v1:save:`));
+  if (own) {
+    const [key, other] = another([own, JSON.parse(stored[own])]);
+    return { ...stored, [key]: JSON.stringify(other) };
+  }
+  // Two games keep them all in one table.
+  const table = `${prefix}:v1:save`;
+  const [first] = Object.entries(JSON.parse(stored[table] ?? '{}') as Record<string, Saved>);
+  return first ? { ...stored, [table]: JSON.stringify(Object.fromEntries([first, another(first)])) } : null;
 }
 
 // --------------------------------------------------------------------- the walk
